@@ -1,0 +1,55 @@
+# Na VPS, a pasta tem este arquivo, o .env e baixar/Basica-Instalador.exe.
+name: basica
+
+services:
+  basica:
+    image: ghcr.io/bydiex/basica:${TAG:-latest}
+    container_name: basica
+    restart: unless-stopped
+    env_file: .env
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 384m
+    cpus: 0.75
+    pids_limit: 128
+    volumes:
+      - basica-data:/data
+      - ./baixar:/app/dist/web/baixar:ro
+    networks:
+      - coolify
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.services.basica.loadbalancer.server.port=8787
+      - traefik.http.middlewares.basica-https.redirectscheme.scheme=https
+      - traefik.http.middlewares.basica-https.redirectscheme.permanent=true
+      - traefik.http.middlewares.basica-compress.compress=true
+      - traefik.http.routers.basica-http.entrypoints=http
+      - traefik.http.routers.basica-http.rule=Host(`basica.bydiex.com`)
+      - traefik.http.routers.basica-http.middlewares=basica-https
+      - traefik.http.routers.basica-http.service=basica
+      - traefik.http.routers.basica.entrypoints=https
+      - traefik.http.routers.basica.rule=Host(`basica.bydiex.com`)
+      - traefik.http.routers.basica.tls=true
+      - traefik.http.routers.basica.tls.certresolver=letsencrypt
+      - traefik.http.routers.basica.middlewares=basica-compress
+      - traefik.http.routers.basica.service=basica
+
+volumes:
+  basica-data:
+    name: basica-data
+
+networks:
+  coolify:
+    external: true

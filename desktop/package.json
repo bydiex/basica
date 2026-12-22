@@ -1,0 +1,12 @@
+{
+  "name": "basica-desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "icones": "node icones.mjs",
+    "instalador": "node instalador.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

@@ -1,0 +1,50 @@
+@font-face { font-family: Figtree; src: url(fontes/figtree.woff2) format('woff2'); font-weight: 300 900; }
+@font-face { font-family: Poppins; src: url(fontes/poppins-600.woff2) format('woff2'); font-weight: 600; }
+
+/* mesmas cores de web/src/styles/tokens.css */
+:root {
+  color-scheme: light;
+  --bg-1: #ffffff; --ink-1: #221626; --ink-2: #4f4353;
+  --plum-3: #f6ebf4; --plum-4: #eedbea;
+  --accent: #7b2d6b; --accent-hover: #682459; --accent-press: #5a1f4d; --focus: #a35d95;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg-1: #171717; --ink-1: #f0ecf0; --ink-2: #c3bac4;
+    --plum-3: #211a20; --plum-4: #30202d;
+    --accent: #9a4488; --accent-hover: #ab5299; --accent-press: #843974; --focus: #d79bcb;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  display: grid; place-items: center;
+  background: var(--bg-1); color: var(--ink-1);
+  font: 17px/1.5 Figtree, system-ui, sans-serif;
+  user-select: none; cursor: default;
+}
+main {
+  position: relative; z-index: 1;
+  display: grid; justify-items: center;
+  padding: 24px 24px 16vh; text-align: center;
+}
+h1 { margin-top: 20px; font: 600 34px/1.2 Poppins, Figtree, sans-serif; }
+p { min-height: 52px; max-width: 320px; margin-top: 8px; color: var(--ink-2); text-wrap: balance; }
+
+button {
+  min-height: 48px; margin-top: 12px; padding: 0 24px;
+  border: 0; border-radius: 12px;
+  background: var(--accent); color: #ffffff; font: inherit; font-weight: 600; cursor: pointer;
+}
+button:hover { background: var(--accent-hover); }
+button:active { background: var(--accent-press); }
+button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+button[hidden] { display: block; visibility: hidden; }
+
+.onda { position: fixed; inset: auto auto 0 0; width: 200%; height: 24vh; }
+.fundo { fill: var(--plum-3); animation: correr 22s linear infinite; }
+.frente { fill: var(--plum-4); animation: correr 14s linear infinite reverse; }
+@keyframes correr { to { transform: translateX(-1200px); } }
+@media (prefers-reduced-motion: reduce) { .onda path { animation: none; } }

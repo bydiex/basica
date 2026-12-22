@@ -1,0 +1,24 @@
+[package]
+name = "basica"
+version = "1.0.0"
+description = "Básica no computador"
+authors = ["Diex"]
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+tauri = "2.13"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-window-state = "=2.5.0"
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default", "win-system-proxy"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,0 +1,68 @@
+/* Telas de chegada: o painel é o vidro do perfume, com o líquido em ondas e o rastro em fios. */
+.auth { min-height: 100dvh; display: grid; grid-template-columns: minmax(400px, 44fr) 56fr; accent-color: var(--accent); caret-color: var(--accent); }
+.auth ::selection { background: var(--plum-5); color: var(--plum-12); }
+
+.auth-panel {
+  --auth-base: var(--plum-9); --auth-light: var(--plum-8); --auth-ink: var(--accent-ink); --auth-thread: var(--plum-5);
+  --auth-1: var(--plum-7); --auth-2: var(--plum-8); --auth-3: var(--plum-10); --auth-4: var(--plum-11);
+  position: sticky; top: 0; height: 100dvh; overflow: hidden; isolation: isolate;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 44px 48px 52px;
+  color: var(--auth-ink); background: radial-gradient(85% 55% at 88% 6%, var(--auth-light), transparent) var(--auth-base);
+}
+.auth-brand { display: flex; align-items: center; gap: 14px; font: 600 28px/1 var(--font-display); letter-spacing: -0.03em; }
+.auth-brand rect:first-child { fill: var(--auth-3); }
+.auth-phrase { max-width: 12em; font: 600 clamp(32px, 3.1vw, 48px)/1.14 var(--font-display); letter-spacing: -0.03em; text-wrap: balance; }
+
+.auth-waves { position: absolute; inset: 0; z-index: -1; animation: auth-fill 1.6s var(--ease) both; }
+.auth-wave { position: absolute; left: 0; bottom: -1px; width: 200%; max-width: none; will-change: transform; animation: auth-drift 60s linear infinite; }
+.auth-wave path { fill: currentColor; }
+.auth-wave-1 { height: 64%; color: var(--auth-1); animation-duration: 82s; animation-direction: reverse; }
+.auth-wave-2 { height: 56%; color: var(--auth-2); animation-duration: 58s; }
+.auth-wave-3 { height: 48%; color: var(--auth-3); animation-duration: 70s; animation-direction: reverse; }
+.auth-wave-4 { height: 40%; min-height: 330px; color: var(--auth-4); animation-duration: 46s; }
+.auth-threads { inset: 13% auto auto 0; height: 32%; color: var(--auth-thread); opacity: 0.5; animation-duration: 110s; }
+.auth-threads path { fill: none; stroke: currentColor; stroke-width: 1px; }
+@keyframes auth-drift { to { transform: translate3d(-50%, 0, 0); } }
+@keyframes auth-fill { from { transform: translateY(22%); } }
+
+.auth-main { display: grid; place-items: center; padding: 56px 32px; }
+.auth-box { width: min(440px, 100%); display: flex; flex-direction: column; gap: 26px; }
+.auth-head h1 { font: 600 clamp(29px, 2.7vw, 38px)/1.16 var(--font-display); letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.auth-head h1:focus { outline: 0; }
+.auth-head p { margin-top: 12px; color: var(--ink-2); text-wrap: pretty; }
+.auth-form { display: flex; flex-direction: column; gap: 20px; }
+.auth-actions { display: flex; flex-direction: column; gap: 10px; }
+.auth-or { display: flex; align-items: center; gap: 14px; color: var(--ink-3); font-size: var(--text-sm); }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line-2); }
+.auth-wrap { overflow-wrap: anywhere; }
+.auth-status { display: flex; align-items: center; gap: 12px; color: var(--ink-2); }
+.auth-box .btn { white-space: normal; padding-block: 8px; text-align: center; }
+
+/* O Google pede o símbolo nas cores dele, sempre sobre branco. */
+.auth-google { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-1); background: var(--accent-ink); }
+
+.auth-password { position: relative; }
+.auth-password .input { padding-right: 56px; }
+.auth-password .input::-ms-reveal { display: none; }
+.auth-password .icon-btn { position: absolute; top: 0; right: 0; }
+
+.auth-code { display: flex; gap: 12px; }
+.auth-code b { flex: 1; display: grid; place-items: center; min-height: 104px; border-radius: var(--r-3); background: var(--accent-soft); color: var(--accent-text); font: 600 60px/1 var(--font-display); }
+
+@media (max-width: 860px) {
+  .auth { grid-template: auto 1fr / 1fr; }
+  .auth-panel { position: relative; height: auto; justify-content: flex-start; gap: 14px; padding: 20px 20px 96px; }
+  .auth-brand { font-size: 23px; gap: 11px; } .auth-brand svg { width: 38px; height: 38px; }
+  .auth-phrase { font-size: 25px; }
+  .auth-wave-1 { height: 96px; } .auth-wave-2 { height: 80px; } .auth-wave-3 { height: 62px; }
+  .auth-wave-4 { height: 42px; min-height: 0; color: var(--bg-1); }
+  .auth-threads { inset: -6px auto auto 0; height: 120px; opacity: 0.28; }
+  .auth-main { place-items: start center; padding: 20px 20px 48px; }
+}
+@media (prefers-color-scheme: dark) {
+  .auth-panel {
+    --auth-base: var(--plum-4); --auth-light: var(--plum-6); --auth-ink: var(--ink-1); --auth-thread: var(--plum-8);
+    --auth-1: var(--plum-7); --auth-2: var(--plum-6); --auth-3: var(--plum-5); --auth-4: var(--plum-3);
+  }
+}
+@media (prefers-reduced-motion: reduce) { .auth-waves, .auth-wave { animation: none; } }

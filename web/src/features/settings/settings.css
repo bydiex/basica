@@ -1,0 +1,31 @@
+.settings-form { display: flex; flex-direction: column; gap: 22px; }
+.settings-form h3:focus { outline: 0; }
+.settings-unit { display: flex; align-items: center; gap: 12px; color: var(--ink-2); }
+.settings-unit .input { width: 112px; color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.settings-wrap { min-width: 0; overflow-wrap: anywhere; }
+.settings-mark { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--r-2); background: var(--bg-3); color: var(--ink-2); }
+.settings-mark svg { width: 23px; height: 23px; }
+
+.settings-values > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; padding: 14px 0; }
+.settings-values > div + div { border-top: 1px solid var(--line-1); }
+.settings-values dt { color: var(--ink-3); }
+.settings-values dd { font-weight: 600; overflow-wrap: anywhere; }
+
+.settings-member { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 14px; padding: 14px 0; }
+.settings-member-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.settings-member-actions .btn { padding-inline: 14px; }
+.settings-off { margin-top: 6px; }
+
+.settings-roles { min-width: 0; margin: 0; padding: 0; border: 0; }
+.settings-roles legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+.settings-roles label { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 0; cursor: pointer; }
+.settings-roles label + label { border-top: 1px solid var(--line-1); }
+.settings-roles input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
+
+.settings-share { display: flex; flex-wrap: wrap; gap: 10px; }
+
+@media (max-width: 720px) {
+  .settings-member { grid-template-columns: auto 1fr; }
+  .settings-member-actions { grid-column: 2; justify-content: flex-start; margin-left: -14px; }
+  .settings-share .btn { width: 100%; }
+}

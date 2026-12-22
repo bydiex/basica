@@ -1,0 +1,13 @@
+node_modules
+dist
+data
+.env
+.env.*
+!.env.example
+*.log
+desktop/src-tauri/target
+desktop/src-tauri/gen/schemas
+test-results
+playwright-report
+ACESSO-INICIAL.txt
+.claude/settings.local.json

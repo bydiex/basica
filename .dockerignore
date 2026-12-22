@@ -1,0 +1,10 @@
+# Só entra na imagem o que está liberado aqui.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!shared
+!server
+!web
+**/*.test.ts

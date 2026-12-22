@@ -1,0 +1,19 @@
+/* A lista de escolhidos cresce acima da linha tocada; quem segura a posição é o ProductPicker. */
+:root:has(.prod-picker) { overflow-anchor: none; }
+
+.prod-home { color: var(--home-ink); font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.prod-out { color: var(--out-ink); font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---- escolher produtos ---- */
+.prod-picker { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.prod-picker .item-title, .prod-row .item-title { overflow-wrap: anywhere; }
+.prod-picked > li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 14px 0; }
+.prod-picked-name { display: flex; flex-direction: column; min-width: 0; }
+.prod-picked-controls { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; padding-top: 6px; }
+.prod-picker-search { position: sticky; top: 68px; z-index: 4; padding: 8px 0; margin: -8px 0; background: var(--bg-1); }
+.prod-option[aria-disabled='true'] { cursor: default; } .prod-option[aria-disabled='true']:hover { background: transparent; }
+.prod-plus { flex: none; color: var(--accent-text); margin-right: 8px; }
+.prod-count { flex: none; display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0 10px; border-radius: var(--r-full); background: var(--accent); color: var(--accent-ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 860px) { .prod-picker-search { top: 60px; } }
+@media (max-width: 480px) { .prod-picked-controls { grid-column: 1 / -1; } }

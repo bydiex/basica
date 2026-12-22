@@ -1,0 +1,153 @@
+import { Hono } from 'hono'
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { createHash } from 'node:crypto'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AppEnv } from '../lib/http'
+import { testApp } from '../testing'
+import { googleRoutes, safePath } from './google'
+import { requireUser } from './session'
+import { visitor } from './testing'
+
+const good = await generateKeyPair('RS256')
+const forged = await generateKeyPair('RS256')
+const keys = createLocalJWKSet({ keys: [{ ...(await exportJWK(good.publicKey)), kid: 'k', alg: 'RS256' }] })
+const client = { clientId: 'cliente', clientSecret: 'segredo' }
+const ana = { sub: 'g-ana', email: 'Ana@exemplo.test', email_verified: true, name: 'Ana', picture: 'https://lh3.googleusercontent.com/a' }
+
+beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
+
+/** O Google de mentira: confere o PKCE e assina o id_token com o que o teste pedir. */
+function setup(overrides: Parameters<typeof testApp>[0] = {}) {
+  const t = testApp({ google: client, ...overrides })
+  const { db, config } = t
+  let challenge = ''
+  let claims: Record<string, unknown> = ana
+  let forge: { key?: CryptoKey; issuer?: string; audience?: string; expires?: string } = {}
+  let nonce = ''
+  const routes = googleRoutes({
+    authorize: 'https://google.test/auth', token: 'https://google.test/token', keys,
+    fetch: async (_url, init) => {
+      const form = new URLSearchParams(String(init.body))
+      if (createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url') !== challenge) return new Response('{}', { status: 400 })
+      expect(Object.fromEntries(form)).toMatchObject({ code: 'codigo', client_id: 'cliente', client_secret: 'segredo', redirect_uri: `${config.publicUrl}/api/auth/google/callback` })
+      const id_token = await new SignJWT({ nonce, ...claims }).setProtectedHeader({ alg: 'RS256', kid: 'k' }).setIssuedAt()
+        .setIssuer(forge.issuer ?? 'https://accounts.google.com').setAudience(forge.audience ?? 'cliente').setExpirationTime(forge.expires ?? '1h')
+        .sign(forge.key ?? good.privateKey)
+      return Response.json({ id_token })
+    },
+  })
+  const app = new Hono<AppEnv>()
+  app.use('*', async (c, next) => { c.set('db', db); c.set('config', config); await next() })
+  app.route('/api/auth', routes)
+  app.get('/api/quem', requireUser, (c) => c.json(c.get('user')))
+  const v = visitor(app)
+
+  const go = async (query = '') => {
+    const url = new URL((await v.send('GET', `/auth/google${query}`)).headers.get('location')!)
+    challenge = url.searchParams.get('code_challenge')!
+    nonce = url.searchParams.get('nonce')!
+    return url.searchParams
+  }
+  const back = async (state: string) => (await v.send('GET', `/auth/google/callback?code=codigo&state=${state}`)).headers.get('location')
+  const login = async (query = '') => back((await go(query)).get('state')!)
+  return { ...t, v, go, back, login, as: (c: Record<string, unknown>, f: typeof forge = {}) => { claims = { ...ana, ...c }; forge = f } }
+}
+const users = (db: ReturnType<typeof testApp>['db']) => db.prepare('SELECT email, role, google_sub FROM users ORDER BY id').all()
+
+describe('voltar', () => {
+  it('só aceita caminho de dentro do site', () => {
+    expect(safePath('/pessoas/3?aba=entregas')).toBe('/pessoas/3?aba=entregas')
+    for (const bad of [undefined, '', 'pessoas', '//mal.test', '/\\mal.test', '\\\\mal.test', '/\t/mal.test', '/\n/mal.test', '/x\r\nset-cookie:a=b', 'https://mal.test', 'javascript:alert(1)', '/.//mal.test'])
+      expect(safePath(bad)).toBe('/')
+  })
+})
+
+describe('entrar com o Google', () => {
+  it('sem configuração volta para a entrada', async () => {
+    const { v } = setup({ google: null })
+    expect((await v.send('GET', '/auth/google')).headers.get('location')).toBe('/entrar?erro=google')
+  })
+
+  it('manda PKCE, state e nonce, liga a conta de mesmo e-mail e depois acha pelo sub', async () => {
+    const { v, go, back, login, as, db } = setup()
+    as({ email: 'DONA@exemplo.test', sub: 'g-dona' })
+    const sent = await go('?voltar=/produtos')
+    expect(Object.fromEntries(sent)).toMatchObject({ response_type: 'code', code_challenge_method: 'S256', scope: 'openid email profile' })
+    expect(await back(sent.get('state')!)).toBe('/produtos')
+    expect(users(db)).toEqual([{ email: 'dona@exemplo.test', role: 'owner', google_sub: 'g-dona' }])
+    expect((await v.api('GET', '/quem')).body).toMatchObject({ hasGoogle: true, avatarUrl: ana.picture })
+    expect([...v.jar.keys()]).toEqual(['basica'])
+    as({ email: 'novo-email@exemplo.test', sub: 'g-dona' })
+    expect(await login()).toBe('/')
+    as({ email: 'dona@exemplo.test', sub: 'outra-pessoa' })
+    expect(await login()).toBe('/entrar?erro=google')
+  })
+
+  it('não deixa voltar para fora do site', async () => {
+    const { login, as } = setup()
+    as({ email: 'dona@exemplo.test' })
+    expect(await login(`?voltar=${encodeURIComponent('//mal.test')}`)).toBe('/')
+  })
+
+  it('recusa state errado, volta repetida e volta sem ter ido', async () => {
+    const { go, back, as, v } = setup()
+    as({ email: 'dona@exemplo.test' })
+    expect(await back('x'.repeat(43))).toBe('/entrar?erro=google')
+    const state = (await go()).get('state')!
+    expect(await back('x'.repeat(43))).toBe('/entrar?erro=google')
+    expect(await back(state)).toBe('/entrar?erro=google')
+    expect(v.jar.size).toBe(0)
+  })
+
+  it.each([
+    ['nonce de outro login', { nonce: 'outro' }, {}],
+    ['e-mail não verificado', { email_verified: false }, {}],
+    ['assinatura falsa', {}, { key: forged.privateKey }],
+    ['outro emissor', {}, { issuer: 'https://mal.test' }],
+    ['outro aplicativo', {}, { audience: 'outro' }],
+    ['token vencido', {}, { expires: '-5m' }],
+  ])('recusa %s', async (_name, claims, forge) => {
+    const { login, as, v } = setup()
+    as({ email: 'dona@exemplo.test', ...claims }, forge)
+    expect(await login()).toBe('/entrar?erro=google')
+    expect(v.jar.size).toBe(0)
+  })
+
+  it('e-mail desconhecido só entra com convite válido, uma vez, com o papel do convite', async () => {
+    const { api, login, as, db } = setup()
+    const invite = (await api('POST', '/team/invites', { name: 'Ana', role: 'owner' })).body
+    const token = invite.url.split('/').at(-1)
+    expect(await login()).toBe('/entrar?erro=sem-convite')
+    expect(await login('?convite=inventado')).toBe('/entrar?erro=sem-convite')
+    expect(await login(`?convite=${token}`)).toBe('/')
+    expect(users(db)[1]).toEqual({ email: 'ana@exemplo.test', role: 'owner', google_sub: 'g-ana' })
+    as({ email: 'bia@exemplo.test', sub: 'g-bia' })
+    expect(await login(`?convite=${token}`)).toBe('/entrar?erro=sem-convite')
+  })
+
+  it('primeiro acesso pede o código certo e só vale sem ninguém cadastrado', async () => {
+    const { login, as, db } = setup({ setupCode: 'codigo-certo' })
+    expect(await login('?primeiro=codigo-certo')).toBe('/entrar?erro=sem-convite')
+    db.exec('DELETE FROM users')
+    expect(await login('?primeiro=errado')).toBe('/entrar?erro=sem-convite')
+    expect(await login()).toBe('/entrar?erro=sem-convite')
+    expect(await login('?primeiro=codigo-certo')).toBe('/')
+    expect(users(db)).toEqual([{ email: 'ana@exemplo.test', role: 'owner', google_sub: 'g-ana' }])
+    as({ email: 'bia@exemplo.test', sub: 'g-bia' })
+    expect(await login('?primeiro=codigo-certo')).toBe('/entrar?erro=sem-convite')
+  })
+
+  it('quem foi desligado não entra, nem com convite novo', async () => {
+    const { api, login, as, db } = setup()
+    const token = (await api('POST', '/team/invites', { name: 'Ana' })).body.url.split('/').at(-1)
+    db.exec('UPDATE users SET active = 0')
+    as({ email: 'dona@exemplo.test' })
+    expect(await login(`?convite=${token}`)).toBe('/entrar?erro=inativo')
+  })
+
+  it('em produção guarda a ida num cookie __Host- de 10 minutos que volta do Google', async () => {
+    const { v } = setup({ production: true, setupCode: 'x' })
+    expect((await v.send('GET', '/auth/google')).headers.get('set-cookie'))
+      .toMatch(/^__Host-basica-google=[^;]+; Max-Age=600; Path=\/; HttpOnly; Secure; SameSite=Lax$/)
+  })
+})

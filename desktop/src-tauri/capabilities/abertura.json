@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "abertura",
+  "description": "Só a página local de abertura chama comandos. O site não recebe nenhum: não há bloco remote.",
+  "windows": ["principal"],
+  "permissions": ["allow-conectar"]
+}

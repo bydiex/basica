@@ -1,0 +1,57 @@
+/* Papéis do sistema de design Diex com a escala da Básica (ameixa) no lugar do azul.
+   Texto e controles são maiores que o padrão: quem usa todo dia precisa ler sem esforço. */
+:root {
+  color-scheme: light;
+  --bg-1: #ffffff; --bg-2: #fcfbfc; --bg-3: #f4f1f4; --bg-4: #ebe7eb;
+  --ink-1: #221626; --ink-2: #4f4353; --ink-3: #6d6172; --ink-4: #a49ba7; --ink-inv: #ffffff;
+  --line-1: #f0ecf0; --line-2: #e5dfe5; --line-3: #cfc6cf;
+  --hover: rgba(42, 15, 37, 0.045); --press: rgba(42, 15, 37, 0.09);
+  --plum-1: #fdfbfd; --plum-2: #faf4f9; --plum-3: #f6ebf4; --plum-4: #eedbea; --plum-5: #e3c5dd; --plum-6: #d3a8ca;
+  --plum-7: #bd83b1; --plum-8: #a35d95; --plum-9: #7b2d6b; --plum-10: #682459; --plum-11: #5a1f4d; --plum-12: #2a0f25;
+  --accent: var(--plum-9); --accent-hover: var(--plum-10); --accent-press: var(--plum-11); --accent-ink: #ffffff;
+  --accent-text: #742a65; --accent-soft: var(--plum-3); --accent-soft-2: var(--plum-4); --accent-line: var(--plum-6);
+  --focus: #a35d95;
+  --disabled-bg: #eeeaee; --disabled-ink: #7d727f;
+  --ok: #17683f; --ok-soft: #e2f5eb; --ok-line: #b5e3ca; --ok-solid: #1f8553;
+  --warn: #8a4f05; --warn-soft: #fdf1dc; --warn-line: #f3d7a3; --warn-solid: #c97a12;
+  --bad: #a92626; --bad-soft: #fde8e8; --bad-line: #f5bcbc; --bad-solid: #c23434;
+  /* onde está cada produto: em casa, com alguém, vendido, devolvido */
+  --home: #2f8f83; --home-soft: #dff2ef; --home-ink: #155e55;
+  --out: #c97a12; --out-soft: #fdf1dc; --out-ink: #8a4f05;
+  --sold: #7b2d6b; --sold-soft: #f6ebf4; --sold-ink: #742a65;
+  --c1: #7b2d6b; --c2: #2f8f83; --c3: #c97a12; --c4: #4a6fb5; --c5: #c2557f; --c6: #6d8a2f; --grid: #eee9ee;
+  --sh-1: 0 1px 2px rgba(42, 15, 37, 0.06);
+  --sh-2: 0 8px 24px -10px rgba(42, 15, 37, 0.2), 0 2px 6px rgba(42, 15, 37, 0.06);
+  --sh-3: 0 24px 60px -22px rgba(42, 15, 37, 0.34), 0 4px 12px rgba(42, 15, 37, 0.08);
+  --scrim: rgba(42, 15, 37, 0.44);
+  --r-1: 8px; --r-2: 12px; --r-3: 18px; --r-full: 999px;
+  --text-sm: 15px; --text: 17px; --text-lg: 20px; --title-3: 22px; --title-2: 28px; --title-1: 34px;
+  --control: 48px; --control-lg: 56px;
+  --font: 'Figtree Variable', system-ui, sans-serif; --font-display: 'Poppins', 'Figtree Variable', sans-serif;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --fast: 140ms; --slow: 420ms;
+}
+@media (max-width: 640px) { :root { --title-1: 28px; --title-2: 24px; --title-3: 20px; } }
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg-1: #171717; --bg-2: #1b1b1b; --bg-3: #232224; --bg-4: #2b292c;
+    --ink-1: #f0ecf0; --ink-2: #c3bac4; --ink-3: #a1979f; --ink-4: #6b626c; --ink-inv: #2a0f25;
+    --line-1: #272528; --line-2: #333034; --line-3: #4a454b;
+    --hover: rgba(255, 255, 255, 0.055); --press: rgba(255, 255, 255, 0.1);
+    --plum-1: #1a161a; --plum-2: #211a20; --plum-3: #30202d; --plum-4: #40293b; --plum-5: #53344d; --plum-6: #6c4364;
+    --plum-7: #8e5a84; --plum-8: #b87bac; --plum-9: #9a4488; --plum-10: #ab5299; --plum-11: #d79bcb; --plum-12: #f6ebf4;
+    --accent-press: #843974; --accent-text: #dda6d1; --focus: #d79bcb;
+    --disabled-bg: #2a282b; --disabled-ink: #948a95;
+    --ok: #7fd9a8; --ok-soft: #14301f; --ok-line: #24553a; --ok-solid: #2f9a64;
+    --warn: #f2c275; --warn-soft: #33260f; --warn-line: #5c4418; --warn-solid: #d9951f;
+    --bad: #f59c9c; --bad-soft: #391a1c; --bad-line: #6b2a2d; --bad-solid: #cf4545;
+    --home: #45ad9f; --home-soft: #14312d; --home-ink: #86d8cc;
+    --out: #d9951f; --out-soft: #33260f; --out-ink: #f2c275;
+    --sold: #b765a5; --sold-soft: #30202d; --sold-ink: #dda6d1;
+    --c1: #b765a5; --c2: #45ad9f; --c3: #d9951f; --c4: #7397d8; --c5: #dc7a9e; --c6: #97b552; --grid: #2d2a2e;
+    --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --sh-2: 0 10px 26px -10px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.35);
+    --sh-3: 0 24px 60px -22px rgba(0, 0, 0, 0.85), 0 4px 12px rgba(0, 0, 0, 0.45);
+    --scrim: rgba(0, 0, 0, 0.62);
+  }
+}
