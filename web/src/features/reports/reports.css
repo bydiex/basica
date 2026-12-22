@@ -1,0 +1,62 @@
+.rep-letterhead { display: none; }
+.rep-name { overflow-wrap: anywhere; }
+.rep-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 8px 16px; } .rep-dates-problem { grid-column: 1 / -1; min-height: 1.5em; }
+.rep-results { display: flex; flex-direction: column; gap: 32px; transition: opacity var(--fast); } .rep-results[aria-busy] { opacity: 0.5; }
+.rep-headline { display: flex; flex-direction: column; gap: 6px; }
+.rep-sentence { max-width: 34ch; font-size: var(--title-2); font-weight: 650; line-height: 1.25; letter-spacing: -0.015em; text-wrap: balance; }
+
+.rep-main { display: grid; gap: 28px; }
+.rep-main > * { min-width: 0; }
+.rep-chart { display: flex; flex-direction: column; gap: 14px; } .rep-chart figcaption { color: var(--ink-2); }
+.rep-tip { display: flex; flex-direction: column; gap: 2px; max-width: 260px; padding: 10px 14px; border: 1px solid var(--line-2); border-radius: var(--r-2); background: var(--bg-1); box-shadow: var(--sh-2); }
+.rep-tip strong { font-size: var(--text-lg); }
+
+.rep-ledger > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding: 11px 0; color: var(--ink-2); } .rep-ledger > div + div { border-top: 1px solid var(--line-1); }
+.rep-ledger > [data-strong] { color: var(--ink-1); font-weight: 680; font-size: var(--text-lg); } .rep-ledger > [data-strong]:not(:last-child) { border-bottom: 1px solid var(--line-3); } .rep-ledger > [data-strong] + div { border-top: 0; }
+.rep-ledger dd { margin-left: auto; text-align: right; } .rep-ledger .rep-ledger-note { margin: 0; text-align: left; flex-basis: 100%; color: var(--ink-3); font-size: var(--text-sm); font-weight: 400; }
+
+.rep-table summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-text); font-weight: 600; cursor: pointer; } .rep-table summary::before { content: ''; width: 8px; height: 8px; margin: 0 12px 0 3px; border: solid currentColor; border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--fast); } .rep-table[open] summary::before { rotate: 45deg; }
+.rep-table-scroll { max-height: 420px; overflow: auto; }
+.rep-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .rep-table caption { padding: 4px 0 8px; text-align: left; }
+.rep-table th, .rep-table td { padding: 10px 8px; border-top: 1px solid var(--line-1); text-align: right; } .rep-table th:first-child { padding-left: 0; text-align: left; } .rep-table tbody th { font-weight: 450; } .rep-table thead th { color: var(--ink-3); font-size: var(--text-sm); font-weight: 600; }
+
+/* ---- quem e o que mais vende ---- */
+.rep-bars .item { align-items: flex-start; }
+.rep-bar-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.rep-bar-line { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; } .rep-bar-line > strong { flex: none; }
+.rep-bar-track { height: 10px; } .rep-bar-track > i { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--sold); }
+.rep-more { align-self: flex-start; margin-left: -12px; padding-inline: 12px; }
+.rep-direct { border-top: 1px solid var(--line-1); padding-top: 14px; color: var(--ink-2); }
+.rep-pair { display: grid; gap: 28px; border-top: 1px solid var(--line-2); padding-top: 28px; } .rep-pair > * { min-width: 0; }
+.rep-results > .section { border-top: 1px solid var(--line-2); padding-top: 28px; }
+
+.rep-idles { container-type: inline-size; }
+.rep-idle { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 16px 0; }
+.rep-idle-body { display: flex; flex-direction: column; gap: 3px; } .rep-idle-name { align-self: flex-start; color: var(--ink-1); text-decoration-color: var(--line-3); text-underline-offset: 4px; }
+@container (max-width: 600px) { .rep-idle { grid-template-columns: 52px minmax(0, 1fr); align-items: start; } .rep-idle > .btn { grid-column: 2; justify-self: start; } }
+
+@media (min-width: 1180px) {
+  .rep-main { grid-template-columns: minmax(0, 1fr) 340px; gap: 48px; align-items: start; }
+  .rep-pair { grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; } .rep-pair > .section + .section { border-top: 0; padding-top: 0; }
+}
+@media (max-width: 560px) {
+  .rep-page .page-head > .row { width: 100%; } .rep-page .page-head .btn { flex: 1; padding-inline: 12px; }
+  .rep-table th, .rep-table td { padding-inline: 5px; font-size: var(--text-sm); }
+}
+
+/* ---- papel A4 ---- */
+@media print {
+  @page { size: A4; margin: 14mm; }
+  .rep-page { animation: none; gap: 14px; font-size: 11pt; } .rep-page > header { display: none; }
+  .rep-letterhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line-3); font-size: 10pt; } .rep-letterhead strong { flex-basis: 100%; font-size: 16pt; }
+  .rep-results { gap: 16px; } .rep-sentence { max-width: none; font-size: 15pt; }
+  .rep-main { grid-template-columns: minmax(0, 1fr) 62mm; gap: 8mm; align-items: start; break-inside: avoid; }
+  .rep-chart .recharts-responsive-container, .rep-chart .recharts-responsive-container > div, .rep-chart .recharts-wrapper, .rep-chart .recharts-surface { width: 100% !important; height: auto !important; min-width: 0 !important; }
+  .rep-chart .recharts-tooltip-wrapper { display: none; }
+  .rep-ledger > div { padding: 5px 0; } .rep-ledger > [data-strong] { font-size: 12pt; }
+  .rep-pair { grid-template-columns: 1fr 1fr; gap: 8mm; padding-top: 14px; } .rep-pair > .section + .section { border-top: 0; padding-top: 0; }
+  .rep-page .section { gap: 6px; } .rep-page h2 { break-after: avoid; font-size: 13pt; }
+  .rep-page .item { min-height: 0; margin: 0; width: 100%; padding: 6px 0; } .rep-page li { break-inside: avoid; } .rep-idle { padding: 6px 0; }
+  .rep-bar-track > i { print-color-adjust: exact; -webkit-print-color-adjust: exact; } .rep-chart, .rep-page .thumb, .rep-page .avatar { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .rep-page a { color: inherit; text-decoration: none; }
+}

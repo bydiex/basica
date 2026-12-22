@@ -15,11 +15,21 @@ export const lastList = { url: '/produtos' }
 export function usePicked(limitToStock: boolean) {
   const [params] = useSearchParams()
   const { data } = useProducts()
-  const [chosen, setChosen] = useState<Picked[] | null>(null)
-  const first = data?.find((p) => p.id === Number(params.get('produto')))
-  const picked = chosen ?? (first && (!limitToStock || first.stock > 0) ? [{ product: first, qty: 1 }] : [])
-  return { picked, setPicked: setChosen, touched: chosen !== null && chosen.length > 0 }
+  const [picked, setPicked] = useState<Picked[] | null>(null)
+  const [touched, setTouched] = useState(false)
+  if (picked === null && data) {
+    const first = data.find((p) => p.id === Number(params.get('produto')))
+    setPicked(first && (!limitToStock || first.stock > 0) ? [{ product: first, qty: 1 }] : [])
+  }
+  return {
+    picked: picked ?? [], touched: touched && Boolean(picked?.length),
+    setPicked: (next: Picked[]) => { setPicked(next); setTouched(true) },
+  }
 }
+
+/** Esquece o que foi digitado para um produto que saiu da escolha. */
+export const onlyPicked = <T,>(typed: Record<number, T>, picked: Picked[]) =>
+  Object.fromEntries(picked.filter((p) => p.product.id in typed).map((p) => [p.product.id, typed[p.product.id]!])) as Record<number, T>
 
 /** Valores já usados, do mais comum para o menos comum, sem repetir por causa de acento ou maiúscula. */
 export function usedValues(products: Product[], field: 'brand' | 'category'): string[] {

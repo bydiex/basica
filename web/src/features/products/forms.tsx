@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
-import { useBlocker } from 'react-router'
+import { useBlocker, type BlockerFunction } from 'react-router'
 import { Confirm, Notice, Stepper } from '@/ui'
 
 /** Pergunta antes de sair com coisa digitada. Chame `release()` depois de salvar. */
 export function useLeaveGuard(dirty: boolean) {
   const released = useRef(false)
-  const blocker = useBlocker(useCallback(({ currentLocation, nextLocation }) =>
+  const blocker = useBlocker(useCallback<BlockerFunction>(({ currentLocation, nextLocation }) =>
     dirty && !released.current && currentLocation.pathname !== nextLocation.pathname, [dirty]))
   useEffect(() => {
     if (!dirty) return

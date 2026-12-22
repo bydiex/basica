@@ -4,7 +4,7 @@ body { margin: 0; background: var(--bg-1); color: var(--ink-1); font: 400 var(--
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 h1, h2, h3 { font-weight: 650; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
-h1 { font-size: var(--title-1); } h2 { font-size: var(--title-3); } h3 { font-size: var(--text-lg); }
+h1 { font-size: var(--title-1); overflow-wrap: anywhere; } h2 { font-size: var(--title-3); } h3 { font-size: var(--text-lg); }
 a { color: var(--accent-text); }
 img, svg { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -17,5 +17,5 @@ button { cursor: pointer; }
 .gap-1 { gap: 8px; } .gap-2 { gap: 12px; } .gap-3 { gap: 20px; } .gap-4 { gap: 32px; }
 .grow { flex: 1; min-width: 0; } .between { justify-content: space-between; } .wrap { flex-wrap: wrap; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; } }
 @media print { .no-print { display: none !important; } body { background: #fff; color: #000; } }

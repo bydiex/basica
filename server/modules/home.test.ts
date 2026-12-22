@@ -58,7 +58,7 @@ describe('GET /home', () => {
       { personId: ana, name: 'Ana', qty: 5, valueCents: 50000, nextDueOn: '2026-12-14', overdue: true },
       { personId: caio, name: 'Caio', qty: 1, valueCents: 10000, nextDueOn: null, overdue: false },
     ])
-    expect(h.overdue).toEqual([{ personId: ana, name: 'Ana', dueOn: '2026-12-14', qty: 3 }])
+    expect(h.overdue).toEqual([{ personId: ana, name: 'Ana', dueOn: '2026-12-14', qty: 5 }])
     expect(h.lowStock).toEqual([{ productId: batom, name: 'Batom', photoUrl: null, stock: 1, minStock: 3 }])
   })
 

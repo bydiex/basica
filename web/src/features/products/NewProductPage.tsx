@@ -16,7 +16,7 @@ export default function NewProductPage() {
   const [created, setCreated] = useState<Product | null>(null)
   const [round, setRound] = useState(0)
 
-  if (created) return <Created product={created} again={() => { setRound(round + 1); setCreated(null) }} previous={setCreated} />
+  if (created) return <Created product={created} again={() => { setRound(round + 1); setCreated(null) }} />
   return (
     <div className="page page-narrow">
       <PageHeader title="Novo produto" back={lastList.url} backLabel="Produtos">{round > 0 && 'O anterior já está guardado.'}</PageHeader>

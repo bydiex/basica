@@ -1,7 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "basica-api", "runtimeExecutable": "node", "runtimeArgs": ["node_modules/tsx/dist/cli.mjs", "watch", "server/index.ts"], "port": 8787, "env": { "DATA_DIR": "data/demo" } },
+    { "name": "basica-api", "runtimeExecutable": "node", "runtimeArgs": ["--import", "tsx", "server/index.ts"], "port": 8787, "env": { "DATA_DIR": "data/demo" } },
     { "name": "basica-web", "runtimeExecutable": "node", "runtimeArgs": ["node_modules/vite/bin/vite.js"], "port": 5173 }
   ]
 }

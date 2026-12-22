@@ -107,6 +107,14 @@ export function bucketLong(bucket: string, by: By) {
   return by === 'day' ? `${weekday(day)}, ${formatDayLong(day)}` : `${monthName(day)} de ${yearOf(day)}`
 }
 
+/** Marcas redondas do eixo, de zero até passar do maior valor. */
+export function axisTicks(maxCents: number): number[] {
+  const rough = Math.max(maxCents, 400) / 4
+  const power = 10 ** Math.floor(Math.log10(rough))
+  const step = [1, 2, 2.5, 5].map((n) => n * power).find((s) => s >= rough) ?? 10 * power
+  return Array.from({ length: Math.ceil(maxCents / step) + 1 }, (_, i) => i * step)
+}
+
 /** Um só jeito de escrever em todo o eixo: "R$ 1.500" ou, com valores grandes, "R$ 15 mil". */
 export const axisMoney = (maxCents: number) => (cents: number) =>
   maxCents < 1_000_000 ? reais(cents) : cents === 0 ? 'R$ 0' : cents >= 1_000_000 ? formatMoneyShort(cents)

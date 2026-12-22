@@ -121,12 +121,14 @@ export type HistoryEvent = { day: string; id: number } & (
 )
 /** No mesmo dia, o costume é acertar, receber e só então deixar produtos novos. */
 const order = { delivery: 0, payment: 1, settlement: 2 }
-/** Uma linha do tempo só. O pagamento feito no acerto aparece dentro do próprio acerto. */
+/** Uma linha do tempo só. O pagamento feito no acerto aparece dentro do próprio acerto, a menos que só ele tenha sido desfeito. */
 export function buildHistory(p: Pick<PersonDetail, 'deliveries' | 'settlements' | 'payments'>): HistoryEvent[] {
+  const undone = new Set(p.settlements.filter((s) => s.canceled).map((s) => s.id))
+  const ownLine = (x: Payment) => x.settlementId === null || (x.canceled && !undone.has(x.settlementId))
   const events: HistoryEvent[] = [
     ...p.deliveries.map((data) => ({ kind: 'delivery' as const, day: data.deliveredOn, id: data.id, data })),
     ...p.settlements.map((data) => ({ kind: 'settlement' as const, day: data.settledOn, id: data.id, data })),
-    ...p.payments.filter((x) => x.settlementId === null).map((data) => ({ kind: 'payment' as const, day: data.paidOn, id: data.id, data })),
+    ...p.payments.filter(ownLine).map((data) => ({ kind: 'payment' as const, day: data.paidOn, id: data.id, data })),
   ]
   return events.sort((a, b) => b.day.localeCompare(a.day) || order[a.kind] - order[b.kind] || b.id - a.id)
 }
@@ -171,7 +173,8 @@ export function settlementMessage(s: SettlementDetail, holding: HoldingLine[]) {
       s.balanceCents > 0 ? `*Falta pagar: ${formatMoney(s.balanceCents)}*`
         : s.balanceCents < 0 ? `*Você está com ${formatMoney(-s.balanceCents)} de crédito.*` : '*Está tudo pago.*',
     ],
-    holding.length > 0 && ['*Continuam com você:*', ...bullets(holding, (h) => `${h.qty} ${h.product.name}`)],
+    holding.length > 0 ? ['*Continuam com você:*', ...bullets(holding, (h) => `${h.qty} ${h.product.name}`)]
+      : s.stillHolding > 0 && `Com você agora: ${products(s.stillHolding)}.`,
     holding.length > 0 && due && `Nosso próximo acerto: ${dayWords(due)}.`,
     goodbye,
   ])

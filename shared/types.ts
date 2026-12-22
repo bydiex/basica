@@ -14,6 +14,8 @@ export interface TeamMember extends User { active: boolean; lastLoginAt: string 
 export interface PendingInvite { id: number; name: string; role: Role; expiresAt: string }
 export interface Team { members: TeamMember[]; invites: PendingInvite[] }
 export interface CreatedInvite extends PendingInvite { url: string }
+export interface CreatedPasswordLink { url: string }
+export interface PasswordLinkInfo { name: string }
 
 export interface ProductRef { id: number; name: string; brand: string | null; photoUrl: string | null }
 export interface Product extends ProductRef {
@@ -92,7 +94,7 @@ export interface Home {
   holders: { personId: number; name: string; qty: number; valueCents: number; nextDueOn: string | null; overdue: boolean }[]
   month: Totals; lastMonth: Totals
   toReceiveCents: number
-  /** acertos atrasados, mais antigo primeiro */
+  /** acertos atrasados, mais antigo primeiro. qty é tudo que está com a pessoa, como em holders. */
   overdue: { personId: number; name: string; dueOn: string; qty: number }[]
   lowStock: { productId: number; name: string; photoUrl: string | null; stock: number; minStock: number }[]
   recent: Activity[]

@@ -1,3 +1,4 @@
+import { useIsMutating } from '@tanstack/react-query'
 import { Plus, X } from 'lucide-react'
 import { memo, useCallback, useDeferredValue, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -5,6 +6,7 @@ import { Link } from 'react-router'
 import { formatMoney, plural } from '@shared/money'
 import type { Product } from '@shared/types'
 import { Button, Empty, IconButton, LinkButton, LoadError, LoadingList, SearchInput, Stepper, Thumb } from '@/ui'
+import { InHome } from './Counts'
 import { useProducts } from './data'
 import './products.css'
 import { byCode, searchProducts } from './search'
@@ -16,11 +18,17 @@ const FIRST = 10
 const MORE = 50
 
 export function ProductPicker({ picked, onChange, limitToStock, emptyHint, renderExtra }: { picked: Picked[]; onChange: (next: Picked[]) => void; limitToStock: boolean; emptyHint?: ReactNode; renderExtra?: (p: Picked) => ReactNode }) {
-  const { data: products, error, refetch } = useProducts()
+  const { data: live, error, refetch } = useProducts()
+  // Enquanto salva, o estoque novo chega antes da troca de tela. Congelar evita um "só há 0 em casa" de relance.
+  const saving = useIsMutating() > 0
+  const [frozen, setFrozen] = useState(live)
+  if (!saving && frozen !== live) setFrozen(live)
+  const products = saving ? frozen : live
   const [query, setQuery] = useState('')
   const [spoken, setSpoken] = useState('')
   const [shown, setShown] = useState(FIRST)
   const list = useRef<HTMLUListElement>(null)
+  const root = useRef<HTMLDivElement>(null)
   const search = useDeferredValue(query)
   const latest = useRef({ picked, onChange })
   const anchor = useRef<{ row: HTMLElement; top: number } | null>(null)
@@ -74,20 +82,27 @@ export function ProductPicker({ picked, onChange, limitToStock, emptyHint, rende
     add(only)
     changeQuery('')
   }
+  /** Quem usa teclado continua de onde estava, na linha vizinha. */
+  const remove = (gone: Picked, button: HTMLElement) => {
+    const row = button.closest('li')
+    const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>('.icon-btn')
+    ;(next ?? root.current)?.focus({ preventScroll: true })
+    onChange(picked.filter((p) => p !== gone))
+  }
   const showMore = () => {
     flushSync(() => setShown(shown + MORE))
     list.current?.children[shown]?.querySelector('button')?.focus({ preventScroll: true })
   }
 
   return (
-    <div className="prod-picker">
+    <div className="prod-picker" ref={root} tabIndex={-1}>
       {picked.length > 0 && (
         <section className="stack gap-1" aria-label="Produtos escolhidos">
           <h2>{plural(picked.length, 'produto escolhido', 'produtos escolhidos')}</h2>
           <ul className="list prod-picked">
             {picked.map((p) => {
               const fresh = products.find((x) => x.id === p.product.id) ?? p.product
-              const max = limitToStock ? fresh.stock : undefined
+              const max = limitToStock ? Math.max(1, fresh.stock) : undefined
               return (
                 <li key={p.product.id}>
                   <Thumb url={fresh.photoUrl} name={fresh.name} size={48} />
@@ -95,7 +110,7 @@ export function ProductPicker({ picked, onChange, limitToStock, emptyHint, rende
                     <span className="item-title">{fresh.name}</span>
                     <StockHint stock={fresh.stock} qty={p.qty} limit={limitToStock} />
                   </div>
-                  <IconButton label={`Tirar ${fresh.name}`} onClick={() => onChange(picked.filter((x) => x !== p))}><X size={22} /></IconButton>
+                  <IconButton label={`Tirar ${fresh.name}`} onClick={(e) => remove(p, e.currentTarget)}><X size={22} /></IconButton>
                   <div className="prod-picked-controls">
                     <Stepper label={`quantidade de ${fresh.name}`} value={p.qty} min={1} max={max} onChange={(qty) => onChange(picked.map((x) => (x === p ? { ...x, qty } : x)))} />
                     {renderExtra?.(p)}
@@ -137,7 +152,7 @@ export function ProductPicker({ picked, onChange, limitToStock, emptyHint, rende
 
 function StockHint({ stock, qty, limit }: { stock: number; qty: number; limit: boolean }) {
   if (limit && qty > stock) return <span className="field-error" role="alert">{stock > 0 ? `Só há ${stock} em casa.` : 'Não há mais nenhum em casa.'}</span>
-  return <span className="prod-home">{limit && qty === stock ? 'Tudo que há em casa' : `${stock} em casa`}</span>
+  return limit && qty === stock ? <span className="prod-home">Tudo que há em casa</span> : <InHome n={stock} />
 }
 
 const Option = memo(function Option({ product, qty, full, onAdd }: { product: Product; qty: number; full: boolean; onAdd: (p: Product, row?: HTMLElement) => void }) {
@@ -148,7 +163,7 @@ const Option = memo(function Option({ product, qty, full, onAdd }: { product: Pr
         <span className="grow stack">
           <span className="item-title">{product.name}</span>
           <span className="item-sub">{product.brand ? `${product.brand} · ` : ''}{formatMoney(product.priceCents)}</span>
-          <span className={product.stock > 0 ? 'prod-home' : 'item-sub'}>{product.stock > 0 ? `${product.stock} em casa` : 'Nenhum em casa'}</span>
+          <InHome n={product.stock} />
         </span>
         {qty > 0 ? <span className="prod-count">{qty}<span className="sr"> escolhidos</span></span> : !full && <Plus className="prod-plus" size={24} aria-hidden />}
       </button>

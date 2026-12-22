@@ -24,6 +24,8 @@ export async function request<T>(method: string, path: string, data?: unknown, h
   try { json = text ? JSON.parse(text) : null } catch { /* resposta que não é da API */ }
   if (!res.ok) {
     const e = (json as ApiErrorBody | null)?.error
+    // A sessão acabou no meio do uso: reler quem está aqui leva para a tela de entrar.
+    if (res.status === 401 && !path.startsWith('/auth/')) void queryClient.invalidateQueries({ queryKey: ['/auth/me'] })
     throw new ApiFailure(res.status, e?.code ?? 'unavailable', e?.message ?? 'O aplicativo está fora do ar por um instante. Tente de novo.', e?.fields)
   }
   return json as T

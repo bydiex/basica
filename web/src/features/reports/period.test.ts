@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Totals } from '@shared/types'
-import { axisMoney, bucketLong, bucketShort, comparedToBefore, headline, periodWords, rangeOf, rangeProblem, readPeriod, writePeriod } from './period'
+import { axisMoney, axisTicks, bucketLong, bucketShort, comparedToBefore, headline, periodWords, rangeOf, rangeProblem, readPeriod, writePeriod } from './period'
 
 const now = '2026-12-22'
 const plain = (s: string | null) => s?.replace(/\u00a0/g, ' ')
@@ -71,6 +71,10 @@ describe('frases', () => {
     expect(bucketShort('2026-12', 'month')).toBe('dez/26')
     expect(bucketLong('2026-12-12', 'day')).toBe('sábado, 12 de dezembro')
     expect(bucketLong('2026-12', 'month')).toBe('dezembro de 2026')
+    expect(axisTicks(24380)).toEqual([0, 10000, 20000, 30000])
+    expect(axisTicks(21600000)).toEqual([0, 10000000, 20000000, 30000000])
+    expect(axisTicks(40000)).toEqual([0, 10000, 20000, 30000, 40000])
+    expect(axisTicks(0)).toEqual([0])
     expect([0, 50000, 150000].map(axisMoney(150000)).map(plain)).toEqual(['R$ 0', 'R$ 500', 'R$ 1.500'])
     expect([0, 750000, 1500000].map(axisMoney(1500000)).map(plain)).toEqual(['R$ 0', 'R$ 7,5 mil', 'R$ 15 mil'])
   })

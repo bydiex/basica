@@ -23,7 +23,7 @@ function holdersNow(db: DB): Home['holders'] {
 
 const overdueNow = (db: DB) => db.prepare(`
   SELECT pe.id AS personId, pe.name, MIN(d.due_on) AS dueOn, SUM(${remaining}) AS qty
-  ${openItems} AND d.due_on < ? GROUP BY pe.id ORDER BY dueOn, qty DESC, pe.name`).all(today()) as Home['overdue']
+  ${openItems} GROUP BY pe.id HAVING dueOn < ? ORDER BY dueOn, qty DESC, pe.name`).all(today()) as Home['overdue']
 
 function lowStockNow(db: DB): Home['lowStock'] {
   const rows = db.prepare(`

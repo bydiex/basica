@@ -41,11 +41,11 @@ export function ProductForm({ start, product, submitLabel, onSave, onSaved }: {
 
   const brands = useMemo(() => usedValues(products, 'brand'), [products])
   const categories = useMemo(() => usedValues(products, 'category'), [products])
-  const twin = products.find((p) => p.id !== product?.id && draft.name.trim() && fold(p.name) === fold(draft.name))
+  const twin = busy ? undefined : products.find((p) => p.id !== product?.id && draft.name.trim() && fold(p.name) === fold(draft.name))
 
   const change = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }))
-    setErrors(({ [key]: _, ...rest }) => rest)
+    setErrors((e) => ({ ...e, [key]: '' }))
   }
   const show = (found: Record<string, string>) => {
     flushSync(() => { setErrors(found); if (DETAILS.some((k) => found[k])) setOpen(true) })

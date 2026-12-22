@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
 # Rode a partir da raiz do projeto: docker build -f deploy/Dockerfile .
+# Com o resultado já compilado em outra máquina, --build-context construir=PASTA pula a etapa construir
+# e usa PASTA/app/dist. É o que scripts/publicar.sh faz.
 
 FROM node:24-slim AS construir
 WORKDIR /app

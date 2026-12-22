@@ -62,10 +62,13 @@ export function MoneyInput({ value, onChange, onBlur, ...rest }: { value: number
 
 export function Stepper({ value, onChange, min = 0, max = 99_999, label }: { value: number; onChange: (n: number) => void; min?: number; max?: number; label: string }) {
   const clamp = (n: number) => Math.min(max, Math.max(min, Number.isFinite(n) ? Math.trunc(n) : min))
+  // O que está sendo digitado aparece como foi digitado, mesmo vazio, e vira o número valendo ao sair do campo.
+  const [typed, setTyped] = useState<string | null>(null)
+  const type = (digits: string) => { setTyped(Number(digits) > max ? null : digits); onChange(clamp(Number(digits))) }
   return (
     <div className="stepper" role="group" aria-label={label}>
       <button type="button" aria-label={`Diminuir ${label}`} disabled={value <= min} onClick={() => onChange(clamp(value - 1))}><Minus size={21} /></button>
-      <input inputMode="numeric" pattern="[0-9]*" aria-label={label} value={value} onFocus={(e) => e.currentTarget.select()} onChange={(e) => onChange(clamp(Number(e.target.value.replace(/\D/g, ''))))} />
+      <input inputMode="numeric" pattern="[0-9]*" aria-label={label} value={typed ?? value} onFocus={(e) => e.currentTarget.select()} onBlur={() => setTyped(null)} onChange={(e) => type(e.target.value.replace(/\D/g, ''))} />
       <button type="button" aria-label={`Aumentar ${label}`} disabled={value >= max} onClick={() => onChange(clamp(value + 1))}><Plus size={21} /></button>
     </div>
   )
@@ -155,7 +158,13 @@ export const Money = ({ cents, animate }: { cents: number; animate?: boolean }) 
 export function Dialog({ open, onClose, title, children, footer }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  useEffect(() => { const d = ref.current; if (d && open && !d.open) d.showModal(); if (d && !open && d.open) d.close() }, [open])
+  useEffect(() => {
+    if (!open) return
+    const d = ref.current
+    const opener = document.activeElement
+    if (d && !d.open) d.showModal()
+    return () => { d?.close(); if (opener instanceof HTMLElement && opener.isConnected) opener.focus() }
+  }, [open])
   if (!open) return null
   return (
     <dialog ref={ref} className="dialog" aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); onClose() }} onMouseDown={(e) => { if (e.target === ref.current) onClose() }}>
@@ -182,7 +191,10 @@ export function toast(text: string, o: { tone?: 'ok' | 'bad'; action?: ToastItem
 export const toastError = (e: unknown) => toast(e instanceof Error ? e.message : 'Algo deu errado. Tente de novo.', { tone: 'bad' })
 export function Toaster() {
   const items = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => toasts)
-  return <div className="toasts no-print" role="status" aria-live="polite">{items.map((t) => <div className="toast" key={t.id}>{t.tone === 'ok' ? <Check size={22} aria-hidden /> : <AlertTriangle size={22} aria-hidden />}<span>{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.run(); setToasts(toasts.filter((x) => x.id !== t.id)) }}>{t.action.label}</button>}</div>)}</div>
+  const ref = useRef<HTMLDivElement>(null)
+  // Reabrir a cada aviso o põe por cima de um diálogo que já esteja aberto.
+  useEffect(() => { const el = ref.current; if (el?.matches(':popover-open')) el.hidePopover(); el?.showPopover() }, [items])
+  return <div ref={ref} popover="manual" className="toasts no-print" role="status" aria-live="polite">{items.map((t) => <div className="toast" key={t.id}>{t.tone === 'ok' ? <Check size={22} aria-hidden /> : <AlertTriangle size={22} aria-hidden />}<span>{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.run(); setToasts(toasts.filter((x) => x.id !== t.id)) }}>{t.action.label}</button>}</div>)}</div>
 }
 
 export function LogoMark({ size = 34 }: { size?: number }) {
