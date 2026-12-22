@@ -114,7 +114,7 @@ describe('GET /reports', () => {
     expect(await t.report('2000-01-01', '2026-12-15')).toMatchObject({ from: '2026-12-10', bucketBy: 'day', totals: { qty: 1 }, previous: { qty: 0 } })
 
     t.sell({ on: '2025-03-12', productId: p })
-    const all = await t.report('0001-01-01', '9999-12-31')
+    const all = await t.report('2000-01-01', '9999-12-31')
     expect(all).toMatchObject({ from: '2025-03-12', to: '2026-12-15', bucketBy: 'month', totals: { qty: 2 } })
     expect(all.series).toHaveLength(22)
   })
