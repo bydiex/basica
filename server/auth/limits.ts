@@ -16,6 +16,18 @@ export function clientIp(c: Ctx) {
   return [...head.split(':'), '0', '0', '0'].slice(0, 4).join(':')
 }
 
+/**
+ * Conta por endereço de internet. Em IPv6 conta também o /48, com folga de cinco vezes:
+ * quem aluga um servidor costuma receber um inteiro, com 65 mil /64 para trocar.
+ */
+export function spendIp(c: Ctx, action: string, max: number) {
+  const ip = clientIp(c)
+  const undo = spend(c, `${action}:${ip}`, max)
+  if (!ip.includes(':')) return undo
+  const undoWide = spend(c, `${action}:${ip.split(':').slice(0, 3).join(':')}::/48`, max * 5)
+  return () => { undo(); undoWide() }
+}
+
 /** Conta uma tentativa, ou recusa se passou de `max` em 15 minutos. Chame o retorno quando der certo, para não contar. */
 export function spend(c: Ctx, key: string, max: number) {
   const db = c.get('db')

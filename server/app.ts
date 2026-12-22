@@ -61,7 +61,7 @@ export function createApp(db: DB, config: Config, webDir?: string) {
     app.use('/assets/*', async (c, next) => { await next(); if (c.res.ok) c.header('cache-control', 'public, max-age=31536000, immutable') })
     app.use('*', serveStatic({ root: webDir }))
     app.get('*', (c) => {
-      if (c.req.path.startsWith('/assets/')) return c.text('Não encontrado', 404)
+      if (/^\/(assets|baixar)\//.test(c.req.path)) return c.text('Não encontrado', 404)
       c.header('cache-control', 'no-cache')
       return c.html(index)
     })

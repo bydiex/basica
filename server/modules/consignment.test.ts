@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addDays, formatDay, today } from '../../shared/dates'
+import { addDays, formatDay, formatDayLong, today } from '../../shared/dates'
 import { commissionOf } from '../../shared/rules'
 import type { DeliveryDetail, HoldingLine, Payment, SettlementDetail } from '../../shared/types'
 import type { DB } from '../db/client'
@@ -308,6 +308,85 @@ describe('acerto', () => {
     expect(await ok('GET', `/settlements/${s.id}`)).toMatchObject({ canCancel: true })
     await ok('POST', `/settlements/${s.id}/cancel`)
     checkInvariants()
+  })
+})
+
+describe('mudar só a data', () => {
+  const dueOn = async (id: number) => (await ok<DeliveryDetail>('GET', `/deliveries/${id}`)).dueOn
+
+  it('muda tudo o que ainda está com a pessoa, e só isso', async () => {
+    const product = addProduct('Kaiak', 20)
+    const ana = addPerson('Ana')
+    const bia = addPerson('Bia')
+    const closed = await deliver(ana, [{ productId: product, qty: 2 }], ago(30), ago(10))
+    await settle(ana, [{ productId: product, sold: 1, returned: 1 }], ago(9))
+    const late = await deliver(ana, [{ productId: product, qty: 3 }], ago(8), ago(1))
+    const noDay = await deliver(ana, [{ productId: product, qty: 1 }], ago(2))
+    const undone = await deliver(ana, [{ productId: product, qty: 1 }], now, addDays(now, 3))
+    await ok('POST', `/deliveries/${undone.id}/cancel`)
+    const other = await deliver(bia, [{ productId: product, qty: 1 }], now, addDays(now, 4))
+    const stock = stockOf(product)
+
+    const target = addDays(now, 15)
+    const holding = await ok<HoldingLine[]>('POST', `/people/${ana}/due`, { dueOn: target })
+    expect(holding).toMatchObject([{ qty: 4, dueOn: target }])
+    expect([await dueOn(late.id), await dueOn(noDay.id)]).toEqual([target, target])
+    expect([await dueOn(closed.id), await dueOn(undone.id), await dueOn(other.id)]).toEqual([ago(10), addDays(now, 3), addDays(now, 4)])
+    expect(await ok('GET', `/people/${ana}`)).toMatchObject({ itemsOut: 4, nextDueOn: target, overdue: false })
+    expect(stockOf(product)).toBe(stock)
+    expect(lastActivity()).toBe(`Combinou o acerto com Ana para ${formatDayLong(target)}`)
+    checkInvariants()
+
+    await ok('POST', `/people/${ana}/due`, { dueOn: now })
+    expect(await dueOn(late.id)).toBe(now)
+  })
+
+  it('desfazer um acerto anterior não passa por cima da data nova, nem quando ela é igual à que ele deixou', async () => {
+    const product = addProduct('Kaiak', 10)
+    const ana = addPerson('Ana')
+    const { id } = await deliver(ana, [{ productId: product, qty: 6 }], ago(20), addDays(now, 5))
+    const first = await settle(ana, [{ productId: product, sold: 1, returned: 0 }], ago(2), { nextDueOn: addDays(now, 15) })
+    const second = await settle(ana, [{ productId: product, sold: 1, returned: 0 }], now, { nextDueOn: addDays(now, 30) })
+
+    await ok('POST', `/people/${ana}/due`, { dueOn: addDays(now, 7) })
+    await ok('POST', `/settlements/${second.id}/cancel`)
+    expect(await dueOn(id)).toBe(addDays(now, 7))
+
+    await ok('POST', `/people/${ana}/due`, { dueOn: addDays(now, 15) })
+    await ok('POST', `/settlements/${first.id}/cancel`)
+    expect(await dueOn(id)).toBe(addDays(now, 15))
+  })
+
+  it('um acerto feito depois ainda volta para a data combinada aqui', async () => {
+    const product = addProduct('Kaiak', 10)
+    const ana = addPerson('Ana')
+    const { id } = await deliver(ana, [{ productId: product, qty: 6 }], ago(20), addDays(now, 5))
+    await ok('POST', `/people/${ana}/due`, { dueOn: addDays(now, 7) })
+    const later = await settle(ana, [{ productId: product, sold: 1, returned: 0 }], now, { nextDueOn: addDays(now, 30) })
+    await ok('POST', `/settlements/${later.id}/cancel`)
+    expect(await dueOn(id)).toBe(addDays(now, 7))
+  })
+
+  it('recusa dia que passou, data faltando ou errada, e quem não tem produto', async () => {
+    const product = addProduct('Kaiak', 5)
+    const ana = addPerson('Ana')
+    const empty = await refused(409, 'nothing_held', 'POST', `/people/${ana}/due`, { dueOn: addDays(now, 7) })
+    expect(empty.message).toContain('Ana não está com nenhum produto')
+    const { id } = await deliver(ana, [{ productId: product, qty: 2 }], now, addDays(now, 5))
+    expect((await refused(400, 'past_date', 'POST', `/people/${ana}/due`, { dueOn: ago(1) })).fields).toHaveProperty('dueOn')
+    expect((await refused(400, 'invalid', 'POST', `/people/${ana}/due`, {})).message).toBe('Escolha a nova data.')
+    for (const dueOn of [null, '', '2027-02-30', '10/01/2027']) await refused(400, 'invalid', 'POST', `/people/${ana}/due`, { dueOn })
+    await refused(404, 'not_found', 'POST', '/people/999/due', { dueOn: addDays(now, 7) })
+    expect(await dueOn(id)).toBe(addDays(now, 5))
+  })
+
+  it('clique duplo com a mesma chave anota uma vez só', async () => {
+    const product = addProduct('Kaiak', 5)
+    const ana = addPerson('Ana')
+    await deliver(ana, [{ productId: product, qty: 2 }])
+    const twice = () => ok('POST', `/people/${ana}/due`, { dueOn: addDays(now, 7) }, { 'idempotency-key': 'mesma' })
+    expect(await twice()).toEqual(await twice())
+    expect(db.prepare("SELECT COUNT(*) FROM activity WHERE kind = 'due.change'").pluck().get()).toBe(1)
   })
 })
 

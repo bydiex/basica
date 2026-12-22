@@ -1,9 +1,9 @@
 import type { z } from 'zod'
-import { formatDay, today } from '../../shared/dates'
+import { formatDay, formatDayLong, today } from '../../shared/dates'
 import { formatMoney, plural } from '../../shared/money'
 import { allocate } from '../../shared/rules'
-import { deliveryInput, paymentInput, settlementInput } from '../../shared/schemas'
-import type { DeliveryDetail, Payment, PaymentMethod, Person, SettlementDetail } from '../../shared/types'
+import { deliveryInput, dueInput, paymentInput, settlementInput } from '../../shared/schemas'
+import type { DeliveryDetail, HoldingLine, Payment, PaymentMethod, Person, SettlementDetail } from '../../shared/types'
 import type { DB } from '../db/client'
 import { ApiError, body, idParam, logActivity, notFound, nowIso, router, write } from '../lib/http'
 import { moveStock } from '../lib/stock'
@@ -20,6 +20,11 @@ consignmentRoutes.get('/deliveries/:id', (c) => c.json(getDelivery(c.get('db'), 
 consignmentRoutes.post('/deliveries/:id/cancel', (c) => c.json(write(c, (db) => cancelDelivery(db, c.get('user').id, idParam(c)))))
 
 consignmentRoutes.get('/people/:id/holding', (c) => c.json(getHolding(c.get('db'), getPerson(c.get('db'), idParam(c)).id)))
+
+consignmentRoutes.post('/people/:id/due', async (c) => {
+  const { dueOn } = await body(c, dueInput)
+  return c.json(write(c, (db) => changeDue(db, c.get('user').id, idParam(c), dueOn)))
+})
 
 consignmentRoutes.post('/settlements', async (c) => {
   const input = await body(c, settlementInput)
@@ -135,6 +140,32 @@ function cancelDelivery(db: DB, userId: number, id: number): DeliveryDetail {
     summary: `Desfez a entrega de ${products(delivery.qty)} para ${delivery.person.name}`,
   })
   return getDelivery(db, id)
+}
+
+/** Combina outro dia para tudo o que ainda está com a pessoa, sem vender nem devolver nada. */
+function changeDue(db: DB, userId: number, personId: number, dueOn: string): HoldingLine[] {
+  if (dueOn < today()) {
+    const message = 'Este dia já passou. Escolha hoje ou um dia depois.'
+    throw new ApiError(400, 'past_date', message, { dueOn: message })
+  }
+  const person = getPerson(db, personId)
+  assertActive(person)
+  const open = db.prepare(`SELECT d.id FROM deliveries d WHERE d.person_id = ? AND d.canceled_at IS NULL
+    AND EXISTS (SELECT 1 FROM delivery_items i WHERE i.delivery_id = d.id AND i.qty > i.sold + i.returned)`).pluck().all(person.id) as number[]
+  if (open.length === 0)
+    throw new ApiError(409, 'nothing_held', `${person.name} não está com nenhum produto agora, então não há acerto para combinar.`)
+  const setDue = db.prepare('UPDATE deliveries SET due_on = ? WHERE id = ?')
+  // Se um acerto anterior for desfeito, a data que volta é esta, mesmo quando ela é igual à que ele tinha deixado.
+  const setPrevious = db.prepare('UPDATE settlement_due_changes SET previous_due_on = ? WHERE delivery_id = ?')
+  for (const id of open) {
+    setDue.run(dueOn, id)
+    setPrevious.run(dueOn, id)
+  }
+  logActivity(db, {
+    userId, kind: 'due.change', refType: 'person', refId: person.id,
+    summary: `Combinou o acerto com ${person.name} para ${formatDayLong(dueOn)}`,
+  })
+  return getHolding(db, person.id)
 }
 
 function createSettlement(db: DB, userId: number, input: z.output<typeof settlementInput>): SettlementDetail {

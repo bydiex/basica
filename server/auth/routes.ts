@@ -1,12 +1,13 @@
 import { acceptInviteInput, changePasswordInput, loginInput, profileInput, setupInput } from '../../shared/schemas'
 import type { AuthConfig, InviteInfo } from '../../shared/types'
-import { ApiError, body, logActivity, router, write } from '../lib/http'
+import { ApiError, body, logActivity, router, signedOut, write } from '../lib/http'
 import { readSettings } from '../lib/settings'
 import { acceptInvite, createAccount, inactiveMessage, needsSetup, openInvite, readMe, setupCodeOk } from './accounts'
 import { desktopRoutes } from './desktop'
 import { googleRoutes } from './google'
-import { clientIp, spend } from './limits'
+import { clientIp, spend, spendIp } from './limits'
 import { hashPassword, verifyPassword } from './password'
+import { passwordLinkRoutes } from './passwordLink'
 import { endOtherSessions, endSession, requireUser, startSession, type UserRow } from './session'
 
 // As rotas sem sessão usam a transação direto: write() precisa de alguém logado.
@@ -16,7 +17,7 @@ authRoutes.get('/config', (c) => c.json<AuthConfig>({ google: !!c.get('config').
 authRoutes.get('/me', requireUser, (c) => c.json(readMe(c, c.get('user').id)))
 
 authRoutes.post('/setup', async (c) => {
-  const undo = spend(c, `setup:${clientIp(c)}`, 10)
+  const undo = spendIp(c, 'setup', 10)
   const { code, name, email, password } = await body(c, setupInput)
   const db = c.get('db')
   const config = c.get('config')
@@ -35,13 +36,20 @@ authRoutes.post('/setup', async (c) => {
 })
 
 authRoutes.post('/login', async (c) => {
-  const undoIp = spend(c, `login:${clientIp(c)}`, 30)
+  const undoIp = spendIp(c, 'login', 30)
   const { email, password } = await body(c, loginInput)
-  const undoEmail = spend(c, `login:${email}`, 10)
-  const user = c.get('db').prepare('SELECT * FROM users WHERE email = ?').get(email) as UserRow | undefined
-  if (!(await verifyPassword(password, user?.password_hash)) || !user)
+  // Errar de um lugar não tranca a pessoa nos outros; o teto por e-mail segura quem tenta de muitos lugares.
+  const undoHere = spend(c, `login:${email} ${clientIp(c)}`, 10)
+  const undoEmail = spend(c, `login:${email}`, 100)
+  const find = () => c.get('db').prepare('SELECT * FROM users WHERE email = ?').get(email) as UserRow | undefined
+  const stored = find()?.password_hash
+  const right = await verifyPassword(password, stored)
+  // Lê de novo: enquanto a senha era conferida, ela pode ter sido trocada ou o acesso desligado.
+  const user = find()
+  if (!right || !user || user.password_hash !== stored)
     throw new ApiError(401, 'bad_login', 'O e-mail ou a senha não conferem. Veja se digitou certo e tente de novo.')
   undoIp()
+  undoHere()
   undoEmail()
   if (!user.active) throw new ApiError(403, 'inactive', inactiveMessage)
   startSession(c, user.id)
@@ -72,7 +80,8 @@ authRoutes.post('/password', requireUser, async (c) => {
   undo()
   const hash = await hashPassword(next)
   write(c, (db) => {
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, id)
+    if (!db.prepare('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash IS ?').run(hash, id, stored).changes) throw signedOut()
+    db.prepare('DELETE FROM password_links WHERE user_id = ?').run(id)
     endOtherSessions(c, id)
     logActivity(db, { userId: id, kind: 'acesso', summary: stored ? 'Trocou a própria senha' : 'Criou uma senha' })
   })
@@ -86,7 +95,7 @@ authRoutes.get('/invite/:token', (c) => {
 })
 
 authRoutes.post('/invite/:token', async (c) => {
-  const undo = spend(c, `invite:${clientIp(c)}`, 20)
+  const undo = spendIp(c, 'invite', 20)
   const { name, email, password } = await body(c, acceptInviteInput)
   const db = c.get('db')
   const token = c.req.param('token')
@@ -99,4 +108,5 @@ authRoutes.post('/invite/:token', async (c) => {
 })
 
 authRoutes.route('/', desktopRoutes)
+authRoutes.route('/', passwordLinkRoutes)
 authRoutes.route('/', googleRoutes())

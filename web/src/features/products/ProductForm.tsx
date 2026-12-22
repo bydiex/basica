@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { Link } from 'react-router'
 import { commissionOf } from '@shared/rules'
 import { formatMoney, formatPercent } from '@shared/money'
+import { fold } from '@shared/text'
 import type { Product } from '@shared/types'
 import { ApiFailure } from '@/api/client'
 import { useCurrent } from '@/api/session'
@@ -13,7 +14,6 @@ import { Failure, StepField, useLeaveGuard } from './forms'
 import { usePhoto } from './photo'
 import { PhotoInput } from './PhotoInput'
 import './products.css'
-import { fold } from './search'
 
 export interface Draft {
   name: string; priceCents: number | null; costCents: number | null

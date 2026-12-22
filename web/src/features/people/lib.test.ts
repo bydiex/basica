@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DeliveryDetail, HoldingLine, Payment, Person, SettlementDetail } from '@shared/types'
 import {
-  ago, buildHistory, deliveryMessage, dueDay, dueError, dueWords, firstName, maskPhone, parsePercent, phoneDigits, reminderMessage,
+  ago, agreedDay, buildHistory, deliveryMessage, dueDay, dueError, dueWords, firstName, maskPhone, parsePercent, phoneDigits, reminderMessage,
   searchPeople, settlementMessage, whatsAppUrl,
 } from './lib'
 
@@ -64,6 +64,14 @@ describe('dias em palavras', () => {
     expect(dueError({ kind: 'date', day: '' }, base)).toBeDefined()
     expect(dueError({ kind: 'date', day: '2026-12-01' }, base)).toBeDefined()
     expect(dueError({ kind: 'date', day: '2027-01-01' }, base)).toBeUndefined()
+    expect(dueError({ kind: 'date', day: base }, base)).toBeUndefined()
+  })
+  it('só há um dia combinado quando ele é o mesmo para tudo que está com a pessoa', () => {
+    const d = (dueOn: string | null, remaining = 1, canceled = false) => ({ id: 1, deliveredOn: base, dueOn, qty: 1, sold: 0, returned: 0, remaining, valueCents: 1, canceled, note: null })
+    expect(agreedDay({ deliveries: [d('2027-01-10'), d('2027-01-10'), d('2026-12-01', 0), d('2026-12-02', 0, true)] })).toBe('2027-01-10')
+    expect(agreedDay({ deliveries: [d('2027-01-10'), d(null)] })).toBeNull()
+    expect(agreedDay({ deliveries: [d(null)] })).toBeNull()
+    expect(agreedDay({ deliveries: [] })).toBeNull()
   })
 })
 

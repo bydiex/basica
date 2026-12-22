@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { acceptInviteInput } from '@shared/schemas'
 import type { AuthConfig, InviteInfo, Me } from '@shared/types'
 import { queryClient, request, useApi } from '@/api/client'
 import { useMe } from '@/api/session'
 import { Button, Field, LinkButton, LoadError, Notice, TextInput, toastError } from '@/ui'
 import { inDesktop } from './desktop'
+import { googleReasons } from './googleReasons'
 import { AuthHead, AuthLoading, EmailInput, enter, Entering, GoogleLink, Or, PasswordInput } from './parts'
 import { useForm } from './useForm'
 
@@ -29,10 +30,13 @@ export default function InvitePage() {
 }
 
 function InviteForm({ invite, token, google, accept }: { invite: InviteInfo; token: string; google: boolean; accept: (data: unknown) => Promise<void> }) {
+  const [params] = useSearchParams()
+  const reason = googleReasons.get(params.get('erro') ?? '')
   const form = useForm({ initial: { name: invite.name, email: '', password: '' }, schema: acceptInviteInput, save: accept })
   return (
     <>
       <AuthHead title={`Oi, ${invite.name}!`}><strong>{invite.invitedBy}</strong> chamou você para usar <strong>{invite.storeName}</strong>. Escolha como quer entrar.</AuthHead>
+      {reason && !form.failure && <Notice tone="warn">{reason}</Notice>}
       {google && <GoogleLink query={{ convite: token }}>Continuar com Google</GoogleLink>}
       {google && <Or>ou com e-mail e senha</Or>}
       <form className="auth-form" {...form.props}>

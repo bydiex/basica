@@ -6,6 +6,7 @@ import { Waves } from './Waves'
 
 const phrases = [
   ['/convite/', 'Que bom ter você por aqui.'],
+  ['/nova-senha/', 'Um minuto e você está de volta.'],
   ['/primeiro-acesso', 'Tudo começa com o primeiro passo.'],
   ['/entrar-no-aplicativo', 'Falta só um toque.'],
 ] as const

@@ -1,12 +1,12 @@
-import { Copy, MessageCircle } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { formatDayLong, relativeDay, today } from '@shared/dates'
 import { inviteInput, type In } from '@shared/schemas'
-import type { CreatedInvite, PendingInvite, Role, Team, TeamMember } from '@shared/types'
+import type { CreatedInvite, CreatedPasswordLink, PendingInvite, Role, Team, TeamMember } from '@shared/types'
 import { useApi, useSave } from '@/api/client'
 import { useCurrent } from '@/api/session'
 import { useForm } from '@/features/auth/useForm'
 import { Avatar, Badge, Button, Confirm, Field, LoadError, LoadingList, Notice, PageHeader, Section, TextInput, toast, toastError } from '@/ui'
+import { ShareLink } from './ShareLink'
 import './settings.css'
 
 const roles: Record<Role, { name: string; can: string }> = {
@@ -19,20 +19,25 @@ const dayOf = (instant: string) => today(new Date(instant))
 interface Ask { title: string; text: string; action: string; danger?: boolean; done: string; run: () => Promise<unknown> }
 
 export default function TeamPage() {
-  const { user } = useCurrent()
+  const { user, settings } = useCurrent()
   const owner = user.role === 'owner'
   const team = useApi<Team>('/team')
   const change = useSave<TeamMember, { id: number; active?: boolean; role?: Role }>('PATCH', (v) => `/team/${v.id}`, ({ active, role }) => ({ active, role }))
   const revoke = useSave<unknown, number>('DELETE', (id) => `/team/invites/${id}`, () => undefined)
+  const newLink = useSave<CreatedPasswordLink, number>('POST', (id) => `/team/${id}/password-link`, () => undefined)
+  const [link, setLink] = useState<{ memberId: number; url: string } | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
 
   const apply = async ({ run, done }: Pick<Ask, 'run' | 'done'>) => {
     try { await run(); toast(done) } catch (e) { toastError(e) } finally { setAsk(null) }
   }
+  const createLink = async (memberId: number) => {
+    try { setLink({ memberId, ...await newLink.mutateAsync(memberId) }) } catch (e) { toastError(e) }
+  }
   const askRemove = ({ id, name }: TeamMember) => setAsk({
     title: `Tirar o acesso de ${name}?`, action: 'Tirar acesso', danger: true, done: `${name} não entra mais no aplicativo.`,
     text: `${name} sai do aplicativo na hora. O que já foi registrado continua guardado, e você pode devolver o acesso depois.`,
-    run: () => change.mutateAsync({ id, active: false }),
+    run: async () => { await change.mutateAsync({ id, active: false }); setLink(null) },
   })
   const askRole = ({ id, name, role }: TeamMember) => setAsk(role === 'member'
     ? { title: `Deixar ${name} como responsável?`, action: 'Deixar como responsável', done: `${name} agora é responsável.`, text: `${name} vai poder tudo, até mudar os ajustes e escolher quem tem acesso.`, run: () => change.mutateAsync({ id, role: 'owner' }) }
@@ -63,8 +68,22 @@ export default function TeamPage() {
                   {owner && m.id !== user.id && (
                     <div className="settings-member-actions">
                       {m.active
-                        ? <><Button variant="quiet" onClick={() => askRole(m)}>Deixar como {m.role === 'member' ? 'responsável' : 'ajudante'}</Button><Button variant="quiet" onClick={() => askRemove(m)}>Tirar acesso</Button></>
+                        ? (
+                          <>
+                            <Button variant="quiet" busy={newLink.isPending && newLink.variables === m.id} onClick={() => createLink(m.id)}>Criar nova senha</Button>
+                            <Button variant="quiet" onClick={() => askRole(m)}>Deixar como {m.role === 'member' ? 'responsável' : 'ajudante'}</Button>
+                            <Button variant="quiet" onClick={() => askRemove(m)}>Tirar acesso</Button>
+                          </>
+                        )
                         : <Button variant="quiet" busy={change.isPending && change.variables?.id === m.id} onClick={() => apply({ run: () => change.mutateAsync({ id: m.id, active: true }), done: `${m.name} já pode entrar de novo.` })}>Devolver acesso</Button>}
+                    </div>
+                  )}
+                  {m.active && link?.memberId === m.id && (
+                    <div className="settings-member-link">
+                      <ShareLink title={`Link de senha nova para ${m.name}`} label="Link de senha nova" url={link.url} done="Pronto" onDone={() => setLink(null)}
+                        message={`Oi, ${m.name}! Para criar uma senha nova no aplicativo ${settings.storeName}, abra este link: ${link.url}`}>
+                        Envie para {m.name}. O link serve uma vez só, vale por 24 horas e substitui qualquer outro que você já tenha criado.
+                      </ShareLink>
                     </div>
                   )}
                 </li>
@@ -99,7 +118,12 @@ export default function TeamPage() {
 function Invite() {
   const { settings } = useCurrent()
   const [created, setCreated] = useState<CreatedInvite | null>(null)
-  if (created) return <InviteReady invite={created} storeName={settings.storeName} again={() => setCreated(null)} />
+  if (created) return (
+    <ShareLink title={`O convite de ${created.name} está pronto`} label="Link do convite" url={created.url} done="Convidar outra pessoa" onDone={() => setCreated(null)}
+      message={`Oi, ${created.name}! Convidei você para usar o aplicativo ${settings.storeName}. Abra este link para entrar: ${created.url}`}>
+      Envie o link para {created.name}. Ele serve uma vez só e vale até {formatDayLong(dayOf(created.expiresAt))}.
+    </ShareLink>
+  )
   return <InviteForm onCreated={setCreated} />
 }
 
@@ -124,32 +148,5 @@ function InviteForm({ onCreated }: { onCreated: (invite: CreatedInvite) => void 
       {form.failure && <Notice tone="bad">{form.failure}</Notice>}
       <div><Button type="submit" busy={form.busy}>Criar convite</Button></div>
     </form>
-  )
-}
-
-function InviteReady({ invite, storeName, again }: { invite: CreatedInvite; storeName: string; again: () => void }) {
-  const title = useRef<HTMLHeadingElement>(null)
-  const link = useRef<HTMLDivElement>(null)
-  useEffect(() => title.current?.focus(), [])
-  const message = `Oi, ${invite.name}! Convidei você para usar o aplicativo ${storeName}. Abra este link para entrar: ${invite.url}`
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(invite.url); toast('Link copiado.') } catch {
-      link.current?.querySelector('input')?.select()
-      toast('Não deu para copiar sozinho. O link está marcado, é só copiar.', { tone: 'bad' })
-    }
-  }
-  return (
-    <div className="settings-form">
-      <div className="stack gap-1">
-        <h3 ref={title} tabIndex={-1}>O convite de {invite.name} está pronto</h3>
-        <p>Envie o link para {invite.name}. Ele serve uma vez só e vale até {formatDayLong(dayOf(invite.expiresAt))}. Por segurança, ele só aparece agora.</p>
-      </div>
-      <div ref={link}><Field label="Link do convite">{(p) => <TextInput {...p} readOnly value={invite.url} onFocus={(e) => e.currentTarget.select()} />}</Field></div>
-      <div className="settings-share">
-        <a className="btn btn-primary" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden />Enviar pelo WhatsApp</a>
-        <Button variant="secondary" onClick={copy}><Copy aria-hidden />Copiar</Button>
-        <Button variant="quiet" onClick={again}>Convidar outra pessoa</Button>
-      </div>
-    </div>
   )
 }

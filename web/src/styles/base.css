@@ -4,7 +4,7 @@ body { margin: 0; background: var(--bg-1); color: var(--ink-1); font: 400 var(--
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 h1, h2, h3 { font-weight: 650; line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; }
-h1 { font-size: var(--title-1); overflow-wrap: anywhere; } h2 { font-size: var(--title-3); } h3 { font-size: var(--text-lg); }
+h1 { font-size: var(--title-1); overflow-wrap: break-word; } h2 { font-size: var(--title-3); } h3 { font-size: var(--text-lg); }
 a { color: var(--accent-text); }
 img, svg { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }

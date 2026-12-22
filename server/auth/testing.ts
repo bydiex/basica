@@ -1,5 +1,25 @@
 import type { testApp } from '../testing'
 
+/**
+ * Pedido em que o corpo só chega depois de `meanwhile`, com a pessoa já conferida:
+ * é o que acontece quando o envio demora e o acesso muda no caminho.
+ */
+export async function slowSend(app: { request: ReturnType<typeof testApp>['app']['request'] }, o: {
+  cookie: string; method?: string; path: string; body?: unknown; headers?: Record<string, string>; meanwhile: () => void
+}): Promise<{ status: number; body: any }> {
+  const bytes = new TextEncoder().encode(JSON.stringify(o.body ?? {}))
+  let sent = false
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) { o.meanwhile(); sent = true; controller.enqueue(bytes); controller.close() },
+  }, { highWaterMark: 0 })
+  const res = await app.request(`/api${o.path}`, {
+    method: o.method ?? 'POST', body: stream, duplex: 'half',
+    headers: { cookie: o.cookie, 'content-type': 'application/json', 'content-length': String(bytes.length), ...o.headers },
+  } as RequestInit)
+  if (!sent) throw new Error('o corpo nem foi lido')
+  return { status: res.status, body: await res.json() }
+}
+
 /** Navegador de teste: começa sem sessão e guarda os cookies que recebe. */
 export function visitor(app: { request: ReturnType<typeof testApp>['app']['request'] }) {
   const jar = new Map<string, string>()

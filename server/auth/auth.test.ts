@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addUser, testApp } from '../testing'
 import { hashPassword, verifyPassword } from './password'
-import { visitor } from './testing'
+import { slowSend, visitor } from './testing'
+
+// Conferir senha é lento de propósito.
+vi.setConfig({ testTimeout: 60_000 })
 
 const PASSWORD = 'perfume-da-ana'
 const later = (minutes: number) => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + minutes * 60_000 })
@@ -54,29 +57,76 @@ describe('entrar', () => {
     expect(c).toEqual(a)
   })
 
-  it('trava a força bruta por e-mail, mesmo em paralelo e de vários IPs, e solta depois', async () => {
+  const from = (app: ReturnType<typeof testApp>['app'], ip: string, email = 'dona@exemplo.test', password = 'errada') =>
+    visitor(app).api('POST', '/auth/login', { email, password }, { 'x-forwarded-for': ip })
+
+  it('10 senhas erradas trancam o e-mail só naquele endereço, mesmo em paralelo, e soltam depois', async () => {
     const { app } = await withPassword({ production: true })
-    const attempt = (i: number, password: string) => visitor(app).api('POST', '/auth/login', { email: 'dona@exemplo.test', password }, { 'x-forwarded-for': `10.0.0.${i}` })
-    const tries = await Promise.all(Array.from({ length: 14 }, (_, i) => attempt(i, 'errada')))
+    const tries = await Promise.all(Array.from({ length: 14 }, () => from(app, '10.0.0.1')))
     expect(tries.map((r) => r.status).sort()).toEqual([...Array(10).fill(401), ...Array(4).fill(429)])
-    const blocked = await attempt(99, PASSWORD)
+    const blocked = await from(app, '10.0.0.1', undefined, PASSWORD)
     expect(blocked.status).toBe(429)
     expect(blocked.body.error.message).toMatch(/Espere 15 minutos/)
+    expect((await from(app, '10.0.0.2', undefined, PASSWORD)).status).toBe(200)
     later(16)
-    expect((await attempt(99, PASSWORD)).status).toBe(200)
+    expect((await from(app, '10.0.0.1', undefined, PASSWORD)).status).toBe(200)
+  })
+
+  it('de muitos endereços juntos, o e-mail trava em 100', async () => {
+    const { app } = await withPassword({ production: true })
+    const tries = await Promise.all(Array.from({ length: 101 }, (_, i) => from(app, `10.0.1.${i}`)))
+    expect(tries.filter((r) => r.status === 429)).toHaveLength(1)
+    expect((await from(app, '10.0.2.1', undefined, PASSWORD)).status).toBe(429)
+    expect((await from(app, '10.0.2.1', 'outra@exemplo.test')).status).toBe(401)
+  })
+
+  it('confere poucas senhas por vez e avisa quando a fila enche, sem parar o resto do site', async () => {
+    const { app } = await withPassword({ production: true })
+    const flood = Array.from({ length: 13 }, (_, i) => from(app, `10.0.3.${i}`, `p${i}@exemplo.test`))
+    expect((await app.request('/api/health')).status).toBe(200)
+    const answers = await Promise.all(flood)
+    expect(answers.map((r) => r.status).sort()).toEqual([...Array(10).fill(401), ...Array(3).fill(503)])
+    expect(answers.find((r) => r.status === 503)!.body.error).toMatchObject({ code: 'busy', message: expect.stringMatching(/Espere alguns segundos/) })
+    expect((await from(app, '10.0.3.99', undefined, PASSWORD)).status).toBe(200)
+  })
+
+  it('se a senha é trocada ou o acesso desligado enquanto ela é conferida, não entra', async () => {
+    const { app, db } = await withPassword()
+    const during = async (change: string) => {
+      const queue = Array.from({ length: 8 }, () => hashPassword('fila'))
+      const v = visitor(app)
+      const answer = v.api('POST', '/auth/login', { email: 'dona@exemplo.test', password: PASSWORD })
+      await new Promise((r) => setTimeout(r, 20))
+      db.exec(change)
+      await Promise.all(queue)
+      expect(v.jar.size).toBe(0)
+      return (await answer).status
+    }
+    expect(await during('UPDATE users SET active = 0')).toBe(403)
+    db.exec('UPDATE users SET active = 1')
+    expect(await during(`UPDATE users SET password_hash = 'outra'`)).toBe(401)
+    expect(db.prepare('SELECT COUNT(*) FROM sessions').pluck().get()).toBe(1)
   })
 
   it('trava por IP usando só o que o proxy acrescentou, e acerto não conta', async () => {
     const { app } = await withPassword({ production: true })
-    const from = (ip: string, i: number, password = 'errada') =>
+    const spoofing = (ip: string, i: number, password = 'errada') =>
       visitor(app).api('POST', '/auth/login', { email: password === PASSWORD ? 'dona@exemplo.test' : `p${i}@exemplo.test`, password }, { 'x-forwarded-for': `1.1.1.${i}, ${ip}` })
-    for (let i = 0; i < 12; i++) expect((await from('9.9.9.9', i, PASSWORD)).status).toBe(200)
-    await Promise.all(Array.from({ length: 30 }, (_, i) => from('9.9.9.9', i)))
-    expect((await from('9.9.9.9', 77)).status).toBe(429)
-    expect((await from('8.8.8.8', 78)).status).toBe(401)
-    await Promise.all(Array.from({ length: 30 }, (_, i) => from(`2001:db8:1:2::${i}`, i + 100)))
-    expect((await from('2001:db8:1:2:ffff::1', 79)).status).toBe(429)
-  }, 60_000)
+    for (let i = 0; i < 12; i++) expect((await spoofing('9.9.9.9', i, PASSWORD)).status).toBe(200)
+    await Promise.all(Array.from({ length: 30 }, (_, i) => spoofing('9.9.9.9', i)))
+    expect((await spoofing('9.9.9.9', 77)).status).toBe(429)
+    expect((await spoofing('8.8.8.8', 78)).status).toBe(401)
+    await Promise.all(Array.from({ length: 30 }, (_, i) => spoofing(`2001:db8:1:2::${i}`, i + 100)))
+    expect((await spoofing('2001:db8:1:2:ffff::1', 79)).status).toBe(429)
+    expect((await spoofing('2001:db8:1:3::1', 80)).status).toBe(401)
+  })
+
+  it('em IPv6, trocar de /64 dentro do mesmo /48 também trava', async () => {
+    const { app } = await withPassword({ production: true })
+    await Promise.all(Array.from({ length: 150 }, (_, i) => from(app, `2001:db8:7:${i % 6}::1`, `p${i}@exemplo.test`)))
+    expect((await from(app, '2001:db8:7:99::1', 'nova@exemplo.test')).status).toBe(429)
+    expect((await from(app, '2001:db8:8:99::1', 'nova@exemplo.test')).status).toBe(401)
+  })
 
   it('não deixa entrar nem continuar quem foi desligado', async () => {
     const { app, db } = await withPassword()
@@ -191,50 +241,126 @@ describe('minha conta', () => {
 describe('entrar pelo aplicativo de computador', () => {
   const verifier = 'v'.repeat(43)
   const challenge = createHash('sha256').update(verifier).digest('base64url')
-  async function started() {
-    const t = testApp()
+  /** Em produção, para cada pedido dizer de que endereço veio. */
+  async function started(home = '7.7.7.7') {
+    const t = testApp({ production: true })
+    const ana = addUser(t.db, { name: 'Ana', email: 'ana@exemplo.test' })
     const desk = visitor(t.app)
-    const { body } = await desk.api('POST', '/auth/desktop/start', { challenge })
-    const claim = (v = verifier) => desk.api('POST', '/auth/desktop/claim', { ticket: body.ticket, verifier: v })
-    return { ...t, desk, start: body, claim }
+    const at = (ip: string) => ({ 'x-forwarded-for': ip })
+    const { body: start } = await desk.api('POST', '/auth/desktop/start', { challenge }, at(home))
+    const claim = (v = verifier, ip = home) => desk.api('POST', '/auth/desktop/claim', { ticket: start.ticket, verifier: v }, at(ip))
+    const page = (method: string, path: string, body?: unknown, ip = home, cookie = ana.cookie) =>
+      visitor(t.app).api(method, `/auth/desktop/${start.ticket}${path}`, body, { ...at(ip), cookie: `__Host-${cookie}` })
+    const approve = (code: string = start.code, ip = home, cookie = ana.cookie) => page('POST', '/approve', { code }, ip, cookie)
+    const wrong = start.code === '0000' ? '1111' : '0000'
+    return { ...t, ana, desk, start, claim, page, approve, wrong }
   }
 
-  it('só entra depois de liberado, com o verifier certo, uma vez', async () => {
-    const { api, app, desk, start, claim, db } = await started()
+  it('só entra depois de liberado com o código, com o verifier certo, uma vez', async () => {
+    const { app, desk, start, claim, page, approve, db } = await started()
     expect(start.code).toMatch(/^\d{4}$/)
     expect(JSON.stringify(db.prepare('SELECT * FROM desktop_logins').all())).not.toContain(start.ticket)
     for (let i = 0; i < 40; i++) expect((await claim()).body.status).toBe('pending')
     expect((await visitor(app).api('GET', `/auth/desktop/${start.ticket}`)).status).toBe(401)
-    expect((await visitor(app).api('POST', `/auth/desktop/${start.ticket}/approve`)).status).toBe(401)
-    expect((await api('GET', `/auth/desktop/${start.ticket}`)).body).toEqual({ code: start.code })
-    expect((await api('POST', `/auth/desktop/${start.ticket}/approve`)).status).toBe(200)
+    expect((await visitor(app).api('POST', `/auth/desktop/${start.ticket}/approve`, { code: start.code })).status).toBe(401)
+    expect((await approve()).status).toBe(200)
+    expect((await approve()).status).toBe(200)
     expect((await claim('x'.repeat(43))).body.status).toBe('expired')
     expect(desk.jar.size).toBe(0)
     expect((await claim()).body.status).toBe('ok')
-    expect((await desk.api('GET', '/auth/me')).body.user.email).toBe('dona@exemplo.test')
+    expect((await desk.api('GET', '/auth/me')).body.user.email).toBe('ana@exemplo.test')
     expect(db.prepare(`SELECT COUNT(*) FROM sessions WHERE kind = 'desktop'`).pluck().get()).toBe(1)
     expect((await claim()).body.status).toBe('expired')
-    expect((await api('POST', `/auth/desktop/${start.ticket}/approve`)).status).toBe(410)
+    expect((await approve()).status).toBe(410)
+    expect((await page('GET', '')).status).toBe(410)
+  })
+
+  it('a página nunca recebe o código, e sem ele não libera', async () => {
+    const { page, claim, start } = await started()
+    expect((await page('GET', '')).body).toEqual({ ok: true })
+    for (const body of [{}, { code: '' }, { code: '12' }, { code: 1234 }]) {
+      const res = await page('POST', '/approve', body)
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res.body)).not.toContain(start.code)
+    }
+    expect((await claim()).body.status).toBe('pending')
+  })
+
+  it('5 códigos errados queimam o pedido, e nem o certo vale depois', async () => {
+    const { approve, claim, wrong, db } = await started()
+    for (const left of [/Faltam 4 tentativas/, /Faltam 3/, /Faltam 2/, /Falta 1 tentativa\./]) {
+      const { status, body } = await approve(wrong)
+      expect(status).toBe(400)
+      expect(body.error.fields.code).toMatch(left)
+    }
+    expect((await approve(wrong)).status).toBe(410)
+    expect((await approve()).status).toBe(410)
+    expect((await claim()).body.status).toBe('expired')
+    expect(db.prepare('SELECT COUNT(*) FROM desktop_logins').pluck().get()).toBe(0)
+  })
+
+  it('link mandado para outro lugar não abre nem libera, mesmo com o código certo', async () => {
+    const { page, approve, claim } = await started()
+    for (const res of [await page('GET', '', undefined, '8.8.8.8'), await approve(undefined, '8.8.8.8')]) {
+      expect(res.status).toBe(403)
+      expect(res.body.error).toMatchObject({ code: 'other_place', message: expect.stringMatching(/mesmo computador/) })
+    }
+    expect((await claim()).body.status).toBe('pending')
+  })
+
+  it('o aplicativo só busca a sessão no mesmo endereço em que pediu', async () => {
+    const { approve, claim, desk } = await started()
+    await approve()
+    expect((await claim(undefined, '8.8.8.8')).body.status).toBe('expired')
+    expect(desk.jar.size).toBe(0)
+    expect((await claim()).body.status).toBe('ok')
+  })
+
+  it('em IPv6 o mesmo /64 é o mesmo lugar, e outro /64 não', async () => {
+    const { approve, claim } = await started('2001:db8:1:2::10')
+    expect((await approve(undefined, '2001:db8:1:3::10')).body.error.code).toBe('other_place')
+    expect((await approve(undefined, '2001:db8:1:2:aaaa::1')).status).toBe(200)
+    expect((await claim(undefined, '2001:db8:1:3::10')).body.status).toBe('expired')
+    expect((await claim(undefined, '2001:db8:1:2:bbbb::1')).body.status).toBe('ok')
   })
 
   it('vence em 10 minutos, não troca de dono e não serve para quem foi desligado', async () => {
-    const { api, app, db, start, claim } = await started()
-    await api('POST', `/auth/desktop/${start.ticket}/approve`)
+    const { db, claim, approve, ana } = await started()
+    await approve()
     const other = addUser(db, { email: 'outra@exemplo.test' })
-    expect((await visitor(app).api('POST', `/auth/desktop/${start.ticket}/approve`, undefined, { cookie: other.cookie })).status).toBe(410)
-    db.exec(`UPDATE users SET active = 0 WHERE email = 'dona@exemplo.test'`)
+    expect((await approve(undefined, undefined, other.cookie)).status).toBe(410)
+    db.prepare('UPDATE users SET active = 0 WHERE id = ?').run(ana.id)
     expect((await claim()).body.status).toBe('expired')
     db.exec('UPDATE users SET active = 1')
     later(11)
     expect((await claim()).body.status).toBe('expired')
-    expect((await api('POST', `/auth/desktop/${start.ticket}/approve`)).status).toBe(410)
+    expect((await approve()).status).toBe(410)
+  })
+
+  it('quem é desligado enquanto manda o código não libera', async () => {
+    const { app, db, ana, start, claim } = await started()
+    const res = await slowSend(app, {
+      cookie: `__Host-${ana.cookie}`, path: `/auth/desktop/${start.ticket}/approve`, body: { code: start.code }, headers: { 'x-forwarded-for': '7.7.7.7' },
+      meanwhile: () => { db.prepare('UPDATE users SET active = 0 WHERE id = ?').run(ana.id) },
+    })
+    expect(res.status).toBe(401)
+    db.exec('UPDATE users SET active = 1')
+    expect((await claim()).body.status).toBe('pending')
+  })
+
+  it('trocar a senha derruba o pedido que já estava liberado', async () => {
+    const { app, ana, approve, claim } = await started()
+    await approve()
+    expect((await visitor(app).api('POST', '/auth/password', { next: 'senha-nova-1' }, { cookie: `__Host-${ana.cookie}` })).status).toBe(200)
+    expect((await claim()).body.status).toBe('expired')
   })
 
   it('limita pedidos novos e verifier errado', async () => {
     const { desk, claim } = await started()
     for (let i = 0; i < 20; i++) expect((await claim('y'.repeat(43))).status).toBe(200)
     expect((await claim()).status).toBe(429)
-    for (let i = 0; i < 19; i++) await desk.api('POST', '/auth/desktop/start', { challenge })
-    expect((await desk.api('POST', '/auth/desktop/start', { challenge })).status).toBe(429)
+    const again = () => desk.api('POST', '/auth/desktop/start', { challenge }, { 'x-forwarded-for': '7.7.7.7' })
+    for (let i = 0; i < 19; i++) await again()
+    expect((await again()).status).toBe(429)
   })
 })

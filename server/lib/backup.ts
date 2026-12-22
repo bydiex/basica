@@ -1,4 +1,5 @@
-import { mkdir, readdir, rename, rm } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { today } from '../../shared/dates'
 import type { Config } from '../config'
@@ -30,10 +31,20 @@ function cleanUp(db: DB, now: Date) {
   }).immediate()
 }
 
+/** Um download interrompido por queda do servidor deixa a cópia inteira na pasta temporária. */
+async function dropAbandonedDownloads(now: Date) {
+  for (const f of await readdir(tmpdir())) {
+    if (!f.startsWith('basica-copia-')) continue
+    const dir = join(tmpdir(), f)
+    if (now.getTime() - (await stat(dir)).mtimeMs > DAY / 24) await rm(dir, { recursive: true, force: true })
+  }
+}
+
 /** Cópia do dia e limpeza. Uma falha fica no console e não impede a outra parte. */
 export async function dailyRoutine(db: DB, dataDir: string, now = new Date()) {
   try { await saveCopy(db, dataDir, now) } catch (e) { console.error('[backup] a cópia de segurança falhou', e) }
   try { cleanUp(db, now) } catch (e) { console.error('[backup] a limpeza falhou', e) }
+  try { await dropAbandonedDownloads(now) } catch (e) { console.error('[backup] a limpeza dos temporários falhou', e) }
 }
 
 export function startBackups(db: DB, config: Config): () => void {

@@ -7,7 +7,8 @@ import type { HoldingLine, Person, PersonDetail } from '@shared/types'
 import { useApi, useSave } from '@/api/client'
 import { Avatar, Badge, Button, LinkButton, Notice, PageHeader, Section, Stat, Thumb, toast, toastError } from '@/ui'
 import { settleLabel } from './draft'
-import { ago, balanceWords, buildHistory, dayWords, dueWords, firstName, hasPhone, methodLabels, products, reminderMessage, type HistoryEvent } from './lib'
+import { DueDialog } from './DueDialog'
+import { ago, balanceWords, buildHistory, dayWords, dueWords, firstName, hasPhone, maskPhone, methodLabels, products, reminderMessage, type HistoryEvent } from './lib'
 import { capital, Pending, useTitle, useUndo, WhatsAppButton, type UndoTarget } from './parts'
 import { PaymentDialog } from './PaymentDialog'
 
@@ -23,9 +24,10 @@ function Portrait({ person: p }: { person: PersonDetail }) {
   const [params, setParams] = useSearchParams()
   const who = firstName(p.name)
   const holds = p.itemsOut > 0
+  const [moving, setMoving] = useState(false)
   const paying = params.get('pagar') === '1' && !p.archived
   const setPaying = (open: boolean) => setParams(open ? { pagar: '1' } : {}, { replace: true, preventScrollReset: true })
-  const about = [p.phone, p.city, p.commissionBp > 0 ? `comissão de ${formatPercent(p.commissionBp)}` : 'sem comissão'].filter(Boolean).join(' · ')
+  const about = [p.phone && maskPhone(p.phone), p.city, p.commissionBp > 0 ? `comissão de ${formatPercent(p.commissionBp)}` : 'sem comissão'].filter(Boolean).join(' · ')
 
   return (
     <div className="page pe">
@@ -43,7 +45,14 @@ function Portrait({ person: p }: { person: PersonDetail }) {
           <Stat label={`Com ${who} agora`} value={holds ? products(p.itemsOut) : 'Nada'} sub={holds ? `${formatMoney(p.valueOutCents)} no preço de venda` : undefined} />
           <Stat label={p.balanceCents < 0 ? `Crédito de ${who}` : 'Falta receber'} value={formatMoney(Math.abs(p.balanceCents))}
             sub={p.balanceCents === 0 ? 'Tudo pago' : p.balanceCents < 0 ? 'Desconta do próximo acerto' : 'De produtos já vendidos'} />
-          {holds && <Stat label="Próximo acerto" value={p.nextDueOn ? dayWords(p.nextDueOn) : 'Sem dia'} sub={p.nextDueOn ? <span className={p.overdue ? 'pe-late' : undefined}>{capital(dueWords(p.nextDueOn))}</span> : 'Combine no próximo acerto'} />}
+          {holds && (
+            <Stat label="Próximo acerto" value={p.nextDueOn ? dayWords(p.nextDueOn) : 'Sem dia'} sub={
+              <span className="pe-due">
+                {p.nextDueOn && <span className={p.overdue ? 'pe-late' : undefined}>{capital(dueWords(p.nextDueOn))}</span>}
+                <button type="button" className="pe-textbtn" onClick={() => setMoving(true)}>{p.nextDueOn ? 'Mudar data' : 'Marcar data'}</button>
+              </span>
+            } />
+          )}
         </div>
         {!p.archived && (
           <div className="pe-actions">
@@ -66,6 +75,7 @@ function Portrait({ person: p }: { person: PersonDetail }) {
       </Section>
 
       <History person={p} who={who} />
+      <DueDialog key={`dia-${moving}`} person={p} open={moving} onClose={() => setMoving(false)} />
       <PaymentDialog key={String(paying)} person={p} open={paying} onClose={() => setPaying(false)} />
     </div>
   )

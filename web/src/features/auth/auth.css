@@ -34,6 +34,10 @@
 .auth-actions { display: flex; flex-direction: column; gap: 10px; }
 .auth-or { display: flex; align-items: center; gap: 14px; color: var(--ink-3); font-size: var(--text-sm); }
 .auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line-2); }
+.auth-forgot summary { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: var(--r-2); color: var(--accent-text); font-weight: 600; cursor: pointer; list-style: none; }
+.auth-forgot summary::-webkit-details-marker { display: none; }
+.auth-forgot summary:hover { background: var(--accent-soft); }
+.auth-forgot p { padding-top: 8px; color: var(--ink-2); text-align: center; text-wrap: balance; }
 .auth-wrap { overflow-wrap: anywhere; }
 .auth-status { display: flex; align-items: center; gap: 12px; color: var(--ink-2); }
 .auth-box .btn { white-space: normal; padding-block: 8px; text-align: center; }
@@ -48,6 +52,7 @@
 
 .auth-code { display: flex; gap: 12px; }
 .auth-code b { flex: 1; display: grid; place-items: center; min-height: 104px; border-radius: var(--r-3); background: var(--accent-soft); color: var(--accent-text); font: 600 60px/1 var(--font-display); }
+.auth-digits { min-height: 84px; padding-inline-start: calc(14px + 0.3em); color: var(--accent-text); font: 600 44px/1 var(--font-display); letter-spacing: 0.3em; text-align: center; }
 
 @media (max-width: 860px) {
   .auth { grid-template: auto 1fr / 1fr; }

@@ -59,9 +59,9 @@ export function DayInput({ value, onChange, ...rest }: { value: string; onChange
 const weekday = (day: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', weekday: 'long' }).format(new Date(`${day}T12:00:00Z`))
 
 /** Prazo do próximo acerto em um toque, ou o dia no calendário. `base` é o dia de onde se conta. */
-export function DuePicker({ label, value, onChange, base, noneLabel }: { label: string; value: DueChoice; onChange: (c: DueChoice) => void; base: string; noneLabel: string }) {
+export function DuePicker({ label, value, onChange, base, presets, noneLabel }: { label: string; value: DueChoice; onChange: (c: DueChoice) => void; base: string; presets?: number[]; noneLabel?: string }) {
   const { settings } = useCurrent()
-  const presets = [...new Set([15, 30, 45, settings.defaultDueDays])].sort((a, b) => a - b)
+  const shortcuts = presets ?? [...new Set([15, 30, 45, settings.defaultDueDays])].sort((a, b) => a - b)
   const day = dueDay(value, base)
   const error = dueError(value, base)
   return (
@@ -69,9 +69,9 @@ export function DuePicker({ label, value, onChange, base, noneLabel }: { label: 
       <span className="field-label" aria-hidden>{label}</span>
       <Chips label={label} value={value.kind === 'days' ? String(value.days) : value.kind}
         options={[
-          ...presets.map((d) => ({ value: String(d), label: `${d} dias` })),
-          { value: 'date', label: 'Escolher o dia' },
-          { value: 'none', label: noneLabel },
+          ...shortcuts.map((d) => ({ value: String(d), label: d === 7 ? '1 semana' : `${d} dias` })),
+          { value: 'date', label: 'Escolher data' },
+          ...(noneLabel ? [{ value: 'none', label: noneLabel }] : []),
         ]}
         onChange={(v) => onChange(v === 'none' ? { kind: 'none' } : v === 'date' ? { kind: 'date', day: day ?? '' } : { kind: 'days', days: Number(v) })} />
       {value.kind === 'date' && <DayInput aria-label={label} aria-invalid={error ? true : undefined} min={base} value={value.day} onChange={(d) => onChange({ kind: 'date', day: d })} />}

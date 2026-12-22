@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { fold } from '@shared/text'
 import type { Product } from '@shared/types'
 import { useApi } from '@/api/client'
 import type { Picked } from './ProductPicker'
-import { fold } from './search'
 
 export const PRODUCTS = '/products?status=active'
 export const useProducts = () => useApi<Product[]>(PRODUCTS)

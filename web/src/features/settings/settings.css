@@ -11,9 +11,10 @@
 .settings-values dt { color: var(--ink-3); }
 .settings-values dd { font-weight: 600; overflow-wrap: anywhere; }
 
-.settings-member { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 14px; padding: 14px 0; }
-.settings-member-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.settings-member { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 14px; padding: 14px 0; }
+.settings-member-actions { grid-column: 2; display: flex; flex-wrap: wrap; margin-left: -14px; }
 .settings-member-actions .btn { padding-inline: 14px; }
+.settings-member-link { grid-column: 1 / -1; margin-top: 10px; padding: 18px 0 8px; border-top: 1px solid var(--line-1); }
 .settings-off { margin-top: 6px; }
 
 .settings-roles { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -25,7 +26,5 @@
 .settings-share { display: flex; flex-wrap: wrap; gap: 10px; }
 
 @media (max-width: 720px) {
-  .settings-member { grid-template-columns: auto 1fr; }
-  .settings-member-actions { grid-column: 2; justify-content: flex-start; margin-left: -14px; }
   .settings-share .btn { width: 100%; }
 }

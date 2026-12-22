@@ -7,15 +7,10 @@ import { useMe } from '@/api/session'
 import { Button, Field, LoadError, Notice } from '@/ui'
 import { inDesktop, useDesktopSignIn } from './desktop'
 import { DesktopExpired, DesktopWaiting } from './DesktopWaiting'
+import { googleReasons } from './googleReasons'
 import { AuthHead, AuthLoading, EmailInput, enter, Entering, GoogleLink, GoogleMark, Or, PasswordInput } from './parts'
 import { returnPath } from './returnPath'
 import { useForm } from './useForm'
-
-const reasons = new Map([
-  ['google', 'Não deu para confirmar a sua conta do Google. Tente de novo. Se você recebeu um convite, abra o link do convite outra vez.'],
-  ['sem-convite', 'Esta conta do Google ainda não tem acesso. Entre com outra conta ou peça um convite para quem é responsável.'],
-  ['inativo', 'O seu acesso está desligado. Fale com quem é responsável pelo negócio.'],
-])
 
 export default function LoginPage() {
   const [params] = useSearchParams()
@@ -28,7 +23,7 @@ export default function LoginPage() {
     save: async (data) => { const signedIn = await request<Me>('POST', '/auth/login', data); setTyped(true); enter(signedIn) },
   })
   const erro = params.get('erro') ?? ''
-  const reason = reasons.get(erro)
+  const reason = googleReasons.get(erro)
 
   // Com sessão e com erro, a pessoa estava ligando o Google à conta: a explicação aparece lá.
   if (me) return <Entering to={reason && !typed ? `/ajustes/conta?erro=${erro}` : returnPath(params.get('voltar'))} />
@@ -54,8 +49,11 @@ export default function LoginPage() {
         <Field label="Senha" error={form.errors.password}>{(p) => <PasswordInput {...p} {...form.input('password')} autoComplete="current-password" />}</Field>
         {form.failure && <Notice tone="bad">{form.failure}</Notice>}
         <Button type="submit" size="lg" block variant={google ? 'secondary' : 'primary'} busy={form.busy}>Entrar</Button>
-        <p className="small muted">{google ? 'Esqueceu a senha? Use “Entrar com Google”.' : 'Esqueceu a senha? Fale com quem cuida do aplicativo.'}</p>
       </form>
+      <details className="auth-forgot">
+        <summary>Esqueci a senha</summary>
+        <p>Peça para quem é responsável pelo negócio mandar um link de senha nova{google && ', ou entre com o Google que usa este mesmo e-mail'}.</p>
+      </details>
     </>
   )
 }

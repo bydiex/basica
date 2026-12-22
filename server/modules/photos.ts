@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
+import { spend } from '../auth/limits'
 import { ApiError, nowIso, router, write } from '../lib/http'
 import { photoUrl } from './catalog'
 
 export const photoRoutes = router()
 
 const MAX_BYTES = 2 * 1024 * 1024
+/** Por pessoa, a cada 15 minutos. Dá para cadastrar com pressa e impede encher o disco. */
+const MAX_SENT = 60
 
 /** O tipo vem da assinatura do arquivo; o content-type enviado não é confiável. */
 function imageMime(b: Buffer) {
@@ -19,6 +22,7 @@ photoRoutes.post('/photos', async (c) => {
   if (bytes.length > MAX_BYTES) throw new ApiError(413, 'too_big', 'A foto é grande demais. Escolha uma de até 2 MB.')
   const mime = imageMime(bytes)
   if (!mime) throw new ApiError(415, 'not_image', 'Este arquivo não é uma foto que dá para usar. Escolha uma imagem JPG, PNG ou WebP.')
+  spend(c, `foto:${c.get('user').id}`, MAX_SENT)
   return c.json(write(c, (db) => {
     const id = randomUUID()
     db.prepare('INSERT INTO photos (id, mime, bytes, created_at) VALUES (?, ?, ?, ?)').run(id, mime, bytes, nowIso())

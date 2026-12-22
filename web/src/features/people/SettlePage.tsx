@@ -1,16 +1,18 @@
-import { ArrowRight, HandCoins, Search } from 'lucide-react'
+import { ArrowRight, CalendarDays, HandCoins, Search } from 'lucide-react'
 import { memo, useCallback, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { today } from '@shared/dates'
 import { formatMoney, formatPercent } from '@shared/money'
 import { settlementTotals, type SettlementTotals } from '@shared/rules'
 import type { In, settlementInput } from '@shared/schemas'
+import { fold } from '@shared/text'
 import type { HoldingLine, PaymentMethod, PersonDetail, SettlementDetail } from '@shared/types'
 import { queryClient, useApi, useSave } from '@/api/client'
 import { useCurrent } from '@/api/session'
 import { Button, Chips, Empty, Field, LinkButton, Money, MoneyInput, PageHeader, SearchInput, Stepper, TextInput, Thumb, toast } from '@/ui'
 import { settleDraftKey, useDraft, wasRefused } from './draft'
-import { balanceWords, dayWords, dueDay, dueError, firstName, fold, pastDayError, products, type DueChoice } from './lib'
+import { DueDialog } from './DueDialog'
+import { balanceWords, dayWords, dueDay, dueError, firstName, pastDayError, products, type DueChoice } from './lib'
 import { DayInput, DraftNotice, DuePicker, MethodChips, OutcomeBar, Pending, Steps, StepTitle } from './parts'
 
 interface Count { sold: number; returned: number }
@@ -71,6 +73,7 @@ function Settle({ person, after, freeze, reload }: { person: PersonDetail; after
     counts: {}, pay: 'tudo', amountCents: null, method: 'pix', due: { kind: 'days', days: settings.defaultDueDays }, settledOn: null, note: '', after,
   }), (saved) => saved.after === after)
   const [nudged, setNudged] = useState(false)
+  const [moving, setMoving] = useState(false)
   const save = useSave<SettlementDetail, In<typeof settlementInput>>('POST', '/settlements')
 
   const who = firstName(person.name)
@@ -142,17 +145,24 @@ function Settle({ person, after, freeze, reload }: { person: PersonDetail; after
             <p className="muted">Se errar alguma coisa, dá para desfazer o acerto depois.</p>
           </div>
         )
-        : <Counting who={who} lines={lines} marked={marked} change={change} counts={draft.counts} />}
+        : <Counting who={who} lines={lines} marked={marked} change={change} counts={draft.counts} onOnlyDate={() => setMoving(true)} />}
 
       <div className="actionbar pe-bar">
         {receiving
           ? (save.error || problem) && <p className="pe-bar-note" role="alert">{problem ?? save.error?.message}</p>
-          : nudged && !marked && <p className="pe-bar-note" role="alert">Marque o que {who} vendeu ou o que voltou. Se tudo continua com {who}, não precisa fazer acerto.</p>}
+          : nudged && !marked && (
+            <div className="pe-bar-note row between gap-2">
+              <p role="alert">Marque o que vendeu ou voltou.</p>
+              <button type="button" className="pe-textbtn" onClick={() => setMoving(true)}>Só mudar a data</button>
+            </div>
+          )}
         <Running totals={totals} who={who} paid={receiving ? paid ?? 0 : null} />
         {receiving
           ? <Button size="lg" busy={save.isPending} disabled={Boolean(problem)} onClick={() => void finish()}>Concluir acerto</Button>
           : <Button size="lg" onClick={() => { setNudged(true); if (marked) go('receber') }}>Receber<ArrowRight aria-hidden /></Button>}
       </div>
+      <DueDialog key={String(moving)} person={person} open={moving} onClose={() => setMoving(false)}
+        onDone={() => { clear(); navigate(`/pessoas/${person.id}`, { replace: true }) }} />
     </div>
   )
 }
@@ -161,7 +171,7 @@ function Settle({ person, after, freeze, reload }: { person: PersonDetail; after
 type Change = (patch: (now: Draft) => Partial<Draft>) => void
 const MANY = 8
 
-function Counting({ who, lines, marked, counts, change }: { who: string; lines: Line[]; marked: boolean; counts: Counts; change: Change }) {
+function Counting({ who, lines, marked, counts, change, onOnlyDate }: { who: string; lines: Line[]; marked: boolean; counts: Counts; change: Change; onOnlyDate: () => void }) {
   const [query, setQuery] = useState('')
   const words = fold(query).split(/\s+/).filter(Boolean)
   const shown = lines.filter((l) => { const text = fold(`${l.held.product.name} ${l.held.product.brand ?? ''}`); return words.every((w) => text.includes(w)) })
@@ -185,7 +195,9 @@ function Counting({ who, lines, marked, counts, change }: { who: string; lines: 
         <div className="row wrap gap-1 pe-bulk">
           <Button variant="secondary" disabled={rest === 0} onClick={() => all('sold', marked ? 'O resto ficou como vendido.' : 'Tudo ficou como vendido.')}>{marked ? 'O resto vendeu' : 'Vendeu tudo'}</Button>
           <Button variant="secondary" disabled={rest === 0} onClick={() => all('returned', marked ? 'O resto ficou como devolvido.' : 'Tudo ficou como devolvido.')}>{marked ? 'O resto voltou' : 'Voltou tudo'}</Button>
-          {marked && <Button variant="quiet" onClick={() => { change(() => ({ counts: {} })); toast('Contagem zerada.', { action: { label: 'Desfazer', run: () => change(() => ({ counts })) } }) }}>Zerar</Button>}
+          {marked
+            ? <Button variant="quiet" onClick={() => { change(() => ({ counts: {} })); toast('Contagem zerada.', { action: { label: 'Desfazer', run: () => change(() => ({ counts })) } }) }}>Zerar</Button>
+            : <Button variant="quiet" onClick={onOnlyDate}><CalendarDays aria-hidden />Só mudar a data</Button>}
         </div>
       </div>
       {lines.length > MANY && <SearchInput label="Buscar produto" value={query} onChange={setQuery} autoComplete="off" />}
@@ -293,7 +305,7 @@ function Running({ totals, who, paid }: { totals: SettlementTotals; who: string;
     <div className="pe-running">
       <dl aria-hidden>
         <div><dt>Vendido</dt><dd><Money cents={totals.totalCents} animate /></dd></div>
-        <div><dt>Comissão de {who}</dt><dd><Money cents={totals.commissionCents} animate /></dd></div>
+        <div><dt>Comissão<span className="pe-wide"> de {who}</span></dt><dd><Money cents={totals.commissionCents} animate /></dd></div>
         <div className="pe-running-main">
           <dt>{paid === null ? `${who} paga para você` : 'Recebendo agora'}</dt>
           <dd><Money cents={paid ?? totals.netCents} animate /></dd>

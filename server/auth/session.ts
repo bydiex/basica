@@ -2,7 +2,8 @@ import type { MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { createHash, randomBytes } from 'node:crypto'
 import type { User } from '../../shared/types'
-import { ApiError, nowIso, type AppEnv, type Ctx } from '../lib/http'
+import type { DB } from '../db/client'
+import { nowIso, ownerOnly, signedOut, type AppEnv, type Ctx } from '../lib/http'
 
 const DAYS = 60
 export const cookieName = (c: Ctx, suffix = '') => `${c.get('config').production ? '__Host-' : ''}basica${suffix}`
@@ -36,10 +37,12 @@ export function endSession(c: Ctx) {
   deleteCookie(c, cookieName(c), cookieOptions(c))
 }
 
-/** Tira a pessoa de todos os outros aparelhos. */
-export function endOtherSessions(c: Ctx, userId: number) {
-  c.get('db').prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(userId, hashToken(getCookie(c, cookieName(c)) ?? ''))
+/** Tira a pessoa de todos os aparelhos, menos o de `keep`. Um pedido do aplicativo já liberado viraria sessão depois, então ele sai junto. */
+export function endSessions(db: DB, userId: number, keep = '') {
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(userId, keep)
+  db.prepare('DELETE FROM desktop_logins WHERE user_id = ?').run(userId)
 }
+export const endOtherSessions = (c: Ctx, userId: number) => endSessions(c.get('db'), userId, hashToken(getCookie(c, cookieName(c)) ?? ''))
 
 export function sessionUser(c: Ctx): User | null {
   const token = getCookie(c, cookieName(c))
@@ -55,10 +58,13 @@ export function sessionUser(c: Ctx): User | null {
 
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   const user = sessionUser(c)
-  if (!user) throw new ApiError(401, 'signed_out', 'Entre de novo para continuar.')
+  if (!user) throw signedOut()
   c.set('user', user)
+  // write() é síncrona e não lê o corpo, então o resumo dele fica pronto aqui.
+  if (c.req.header('idempotency-key')) c.set('bodyHash', createHash('sha256').update(Buffer.from(await c.req.arrayBuffer())).digest('hex'))
   await next()
 }
 export function requireOwner(c: Ctx) {
-  if (c.get('user').role !== 'owner') throw new ApiError(403, 'owner_only', 'Só quem é responsável pelo negócio pode fazer isso.')
+  c.set('ownerOnly', true)
+  if (c.get('user').role !== 'owner') throw ownerOnly()
 }

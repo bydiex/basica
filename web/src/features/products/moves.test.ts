@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { fold } from '@shared/text'
 import { dayTitle, momentTitle } from './days'
 import { moveSentence } from './moves'
-import { byCode, fold, searchProducts } from './search'
+import { byCode, searchProducts } from './search'
 
 const say = (kind: Parameters<typeof moveSentence>[0]['kind'], qty: number, personName: string | null = null) => moveSentence({ kind, qty, personName })
 

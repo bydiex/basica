@@ -5,7 +5,15 @@ import type { User } from '../../shared/types'
 import type { Config } from '../config'
 import type { DB } from '../db/client'
 
-export interface AppEnv { Variables: { db: DB; config: Config; user: User } }
+export interface AppEnv {
+  Variables: {
+    db: DB; config: Config; user: User
+    /** a rota passou por requireOwner() */
+    ownerOnly?: boolean
+    /** só existe quando o pedido traz Idempotency-Key */
+    bodyHash?: string
+  }
+}
 export type Ctx = Context<AppEnv>
 export const router = () => new Hono<AppEnv>()
 
@@ -19,6 +27,8 @@ export class ApiError extends Error {
     this.name = 'ApiError'
   }
 }
+export const signedOut = () => new ApiError(401, 'signed_out', 'Entre de novo para continuar.')
+export const ownerOnly = () => new ApiError(403, 'owner_only', 'Só quem é responsável pelo negócio pode fazer isso.')
 export const notFound = (what: string) => new ApiError(404, 'not_found', `${what} não foi encontrado. Volte e tente de novo.`)
 
 export function parse<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
@@ -41,23 +51,38 @@ export function idParam(c: Ctx, key = 'id') {
 export const nowIso = () => new Date().toISOString()
 
 /**
+ * Relê o acesso de quem está gravando, que pode ter mudado depois que o pedido chegou.
+ * write() já chama; quem usa a transação direto chama no começo dela.
+ */
+export function recheckUser(c: Ctx) {
+  const role = c.get('db').prepare('SELECT role FROM users WHERE id = ? AND active = 1').pluck().get(c.get('user').id) as User['role'] | undefined
+  if (!role) throw signedOut()
+  if (c.get('ownerOnly') && role !== 'owner') throw ownerOnly()
+}
+
+/**
  * Roda uma gravação dentro de uma transação. Com o cabeçalho Idempotency-Key, repetir a
- * mesma chamada devolve a primeira resposta em vez de gravar de novo.
+ * mesma chamada devolve a primeira resposta em vez de gravar de novo; com outros dados, recusa.
  * `run` precisa ser síncrona (better-sqlite3).
  */
 export function write<T>(c: Ctx, run: (db: DB) => T): T {
   const db = c.get('db')
   const header = c.req.header('idempotency-key')
   const user = c.get('user')
+  const bodyHash = c.get('bodyHash') ?? ''
   return db.transaction((): T => {
+    recheckUser(c)
     if (!header) return run(db)
     const route = `${c.req.method} ${c.req.path}`
     const key = createHash('sha256').update(`${user.id}\n${route}\n${header}`).digest('hex')
-    const seen = db.prepare('SELECT response FROM request_keys WHERE key = ?').pluck().get(key) as string | undefined
-    if (seen !== undefined) return JSON.parse(seen) as T
+    const seen = db.prepare('SELECT response, body_hash FROM request_keys WHERE key = ?').get(key) as { response: string; body_hash: string } | undefined
+    if (seen) {
+      if (seen.body_hash !== bodyHash) throw new ApiError(409, 'key_reused', 'Os dados mudaram depois do primeiro envio. Confira o que ficou salvo e tente de novo.')
+      return JSON.parse(seen.response) as T
+    }
     const result = run(db)
-    db.prepare('INSERT INTO request_keys (key, user_id, route, response, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(key, user.id, route, JSON.stringify(result ?? null), nowIso())
+    db.prepare('INSERT INTO request_keys (key, user_id, route, body_hash, response, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(key, user.id, route, bodyHash, JSON.stringify(result ?? null), nowIso())
     return result
   }).immediate()
 }

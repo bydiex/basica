@@ -3,8 +3,10 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppEnv } from '../lib/http'
-import { testApp } from '../testing'
+import { nowIso } from '../lib/http'
+import { addUser, testApp } from '../testing'
 import { googleRoutes, safePath } from './google'
+import { createPasswordLink } from './passwordLink'
 import { requireUser } from './session'
 import { visitor } from './testing'
 
@@ -63,9 +65,24 @@ describe('voltar', () => {
 })
 
 describe('entrar com o Google', () => {
-  it('sem configuração volta para a entrada', async () => {
+  it('sem configuração volta para a tela de onde a pessoa saiu', async () => {
     const { v } = setup({ google: null })
-    expect((await v.send('GET', '/auth/google')).headers.get('location')).toBe('/entrar?erro=google')
+    const sent = async (query: string) => (await v.send('GET', `/auth/google${query}`)).headers.get('location')
+    expect(await sent('')).toBe('/entrar?erro=google')
+    expect(await sent('?convite=abc')).toBe('/convite/abc?erro=google')
+    expect(await sent('?primeiro=a%26b')).toBe('/primeiro-acesso?codigo=a%26b&erro=google')
+    expect(v.jar.size).toBe(0)
+  })
+
+  it('quando falha, devolve o caminho, o convite ou o código, sem deixar sair do site', async () => {
+    const { login, as } = setup()
+    as({ email: 'dona@exemplo.test' }, { key: forged.privateKey })
+    const ticket = '/entrar-no-aplicativo?ticket=a-b_c'
+    expect(await login(`?voltar=${encodeURIComponent(ticket)}`)).toBe(`/entrar?erro=google&voltar=${encodeURIComponent(ticket)}`)
+    expect(await login(`?voltar=${encodeURIComponent('//mal.test')}`)).toBe('/entrar?erro=google')
+    expect(await login(`?convite=abc&voltar=${encodeURIComponent('/produtos')}`)).toBe('/convite/abc?erro=google')
+    expect(await login(`?convite=${encodeURIComponent('/mal.test?x=1&erro=')}`)).toBe('/convite/%2Fmal.test%3Fx%3D1%26erro%3D?erro=google')
+    expect(await login('?primeiro=codigo%20certo')).toBe('/primeiro-acesso?codigo=codigo%20certo&erro=google')
   })
 
   it('manda PKCE, state e nonce, liga a conta de mesmo e-mail e depois acha pelo sub', async () => {
@@ -118,23 +135,23 @@ describe('entrar com o Google', () => {
     const invite = (await api('POST', '/team/invites', { name: 'Ana', role: 'owner' })).body
     const token = invite.url.split('/').at(-1)
     expect(await login()).toBe('/entrar?erro=sem-convite')
-    expect(await login('?convite=inventado')).toBe('/entrar?erro=sem-convite')
+    expect(await login('?convite=inventado')).toBe('/convite/inventado?erro=sem-convite')
     expect(await login(`?convite=${token}`)).toBe('/')
     expect(users(db)[1]).toEqual({ email: 'ana@exemplo.test', role: 'owner', google_sub: 'g-ana' })
     as({ email: 'bia@exemplo.test', sub: 'g-bia' })
-    expect(await login(`?convite=${token}`)).toBe('/entrar?erro=sem-convite')
+    expect(await login(`?convite=${token}`)).toBe(`/convite/${token}?erro=sem-convite`)
   })
 
   it('primeiro acesso pede o código certo e só vale sem ninguém cadastrado', async () => {
     const { login, as, db } = setup({ setupCode: 'codigo-certo' })
-    expect(await login('?primeiro=codigo-certo')).toBe('/entrar?erro=sem-convite')
+    expect(await login('?primeiro=codigo-certo')).toBe('/primeiro-acesso?codigo=codigo-certo&erro=sem-convite')
     db.exec('DELETE FROM users')
-    expect(await login('?primeiro=errado')).toBe('/entrar?erro=sem-convite')
+    expect(await login('?primeiro=errado')).toBe('/primeiro-acesso?codigo=errado&erro=sem-convite')
     expect(await login()).toBe('/entrar?erro=sem-convite')
     expect(await login('?primeiro=codigo-certo')).toBe('/')
     expect(users(db)).toEqual([{ email: 'ana@exemplo.test', role: 'owner', google_sub: 'g-ana' }])
     as({ email: 'bia@exemplo.test', sub: 'g-bia' })
-    expect(await login('?primeiro=codigo-certo')).toBe('/entrar?erro=sem-convite')
+    expect(await login('?primeiro=codigo-certo')).toBe('/primeiro-acesso?codigo=codigo-certo&erro=sem-convite')
   })
 
   it('quem foi desligado não entra, nem com convite novo', async () => {
@@ -142,7 +159,71 @@ describe('entrar com o Google', () => {
     const token = (await api('POST', '/team/invites', { name: 'Ana' })).body.url.split('/').at(-1)
     db.exec('UPDATE users SET active = 0')
     as({ email: 'dona@exemplo.test' })
-    expect(await login(`?convite=${token}`)).toBe('/entrar?erro=inativo')
+    expect(await login(`?convite=${token}`)).toBe(`/convite/${token}?erro=inativo`)
+  })
+
+  describe('primeira vez numa conta que já existe com o mesmo e-mail', () => {
+    /** Conta da Ana com senha, sessão, link de senha e pedido do aplicativo já liberado. */
+    function planted() {
+      const t = setup()
+      const { db, v } = t
+      const { id, cookie } = addUser(db, { name: 'Ana', email: 'ana@exemplo.test', role: 'member' })
+      db.prepare(`UPDATE users SET password_hash = 'senha-de-antes' WHERE id = ?`).run(id)
+      createPasswordLink(db, id, t.userId)
+      db.prepare(`INSERT INTO desktop_logins (ticket_hash, challenge, code, user_id, created_at, expires_at) VALUES ('t', 'c', '1234', ?, ?, '2999-01-01')`).run(id, nowIso())
+      const left = () => ({
+        password: db.prepare('SELECT password_hash FROM users WHERE id = ?').pluck().get(id),
+        links: db.prepare('SELECT COUNT(*) FROM password_links WHERE user_id = ?').pluck().get(id),
+        desktop: db.prepare('SELECT COUNT(*) FROM desktop_logins WHERE user_id = ?').pluck().get(id),
+      })
+      const oldWorks = async () => (await v.send('GET', '/quem', undefined, { cookie })).ok
+      const enterAs = (c: string) => v.jar.set('basica', c.split('=')[1]!)
+      return { ...t, id, cookie, left, oldWorks, enterAs }
+    }
+    const wiped = { password: null, links: 0, desktop: 0 }
+    const kept = { password: 'senha-de-antes', links: 1, desktop: 1 }
+
+    it('sem a sessão dela, apaga a senha, o link, as sessões e os pedidos do aplicativo', async () => {
+      const { login, left, oldWorks, v, db, id } = planted()
+      expect(await oldWorks()).toBe(true)
+      expect(await login()).toBe('/')
+      expect(left()).toEqual(wiped)
+      expect(await oldWorks()).toBe(false)
+      expect((await v.api('GET', '/quem')).body).toMatchObject({ email: 'ana@exemplo.test', hasPassword: false, hasGoogle: true })
+      expect(db.prepare('SELECT summary FROM activity WHERE user_id = ?').pluck().all(id)).toEqual(['Entrou com o Google pela primeira vez, e a senha antiga deixou de valer'])
+    })
+
+    it('com a sessão de outra pessoa aberta, apaga do mesmo jeito', async () => {
+      const { login, left, oldWorks, enterAs, db } = planted()
+      enterAs(addUser(db, { name: 'Bia', email: 'bia@exemplo.test' }).cookie)
+      expect(await login()).toBe('/')
+      expect(left()).toEqual(wiped)
+      expect(await oldWorks()).toBe(false)
+    })
+
+    it('com a própria sessão aberta, mantém tudo', async () => {
+      const { login, left, oldWorks, enterAs, cookie } = planted()
+      enterAs(cookie)
+      expect(await login('?voltar=/ajustes/conta')).toBe('/ajustes/conta')
+      expect(left()).toEqual(kept)
+      expect(await oldWorks()).toBe(true)
+    })
+
+    it('depois de ligado, entrar de novo não mexe na senha nem nos outros aparelhos', async () => {
+      const { login, left, oldWorks, v, db, id } = planted()
+      db.prepare(`UPDATE users SET google_sub = 'g-ana' WHERE id = ?`).run(id)
+      expect(await login()).toBe('/')
+      expect(v.jar.has('basica')).toBe(true)
+      expect(left()).toEqual(kept)
+      expect(await oldWorks()).toBe(true)
+    })
+
+    it('quem está sem acesso não entra e nada muda', async () => {
+      const { login, left, db, id } = planted()
+      db.prepare('UPDATE users SET active = 0 WHERE id = ?').run(id)
+      expect(await login()).toBe('/entrar?erro=inativo')
+      expect(left()).toEqual(kept)
+    })
   })
 
   it('em produção guarda a ida num cookie __Host- de 10 minutos que volta do Google', async () => {

@@ -7,6 +7,7 @@ import { addDays, today } from '@shared/dates'
 import type { DeliveryDetail, HoldingLine, Me, PersonDetail, PersonListItem, Product, SettlementDetail } from '@shared/types'
 import DeliverPage from './DeliverPage'
 import DeliveryReceiptPage from './DeliveryReceiptPage'
+import { DueDialog } from './DueDialog'
 import PeoplePage from './PeoplePage'
 import { PersonEditPage, PersonNewPage } from './PersonFormPage'
 import PersonPage from './PersonPage'
@@ -72,6 +73,21 @@ it('acerto: comissão 0 e crédito maior que a conta', () => {
 it('acerto: sem produto com a pessoa, diz o que fazer', () => {
   expect(settle({ holding: [], itemsOut: 0 })).toContain('Registrar pagamento')
   expect(settle({ holding: [], itemsOut: 0, balanceCents: 0 })).toContain('Entregar produtos')
+})
+
+it('mudar só a data: na página da pessoa e no acerto enquanto nada foi marcado', () => {
+  const portrait = (over: Partial<PersonDetail>) => show(PersonPage, '/pessoas/:id', '/pessoas/1', { '/people/1': { ...person, ...over } })
+  expect(portrait({})).toContain('Mudar data')
+  expect(portrait({ nextDueOn: null, overdue: false })).toContain('Marcar data')
+  expect(portrait({ holding: [], itemsOut: 0, nextDueOn: null, overdue: false })).not.toMatch(/Mudar data|Marcar data/)
+
+  expect(settle()).toContain('Só mudar a data')
+  withDraft({ counts: { 1: { sold: 1, returned: 0 } } })
+  expect(settle()).not.toContain('Só mudar a data')
+
+  const dialog = show(() => h(DueDialog, { person, open: true, onClose: () => {} }), '/', '/', {})
+  for (const text of ['1 semana', '15 dias', '30 dias', 'Escolher data', '200 produtos continuam com Ana']) expect(dialog).toContain(text)
+  expect(dialog).not.toMatch(/45 dias|Sem dia certo/)
 })
 
 it('pessoas: lista, vazia e retrato', () => {

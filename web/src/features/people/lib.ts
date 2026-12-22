@@ -1,6 +1,7 @@
 import { addDays, daysBetween, formatDayLong, today } from '@shared/dates'
 import { formatMoney, plural } from '@shared/money'
 import { commissionOf } from '@shared/rules'
+import { fold } from '@shared/text'
 import type {
   DeliveryDetail, DeliverySummary, HoldingLine, Payment, PaymentMethod, PersonDetail, PersonListItem, SettlementDetail, SettlementSummary,
 } from '@shared/types'
@@ -12,8 +13,6 @@ export function firstName(name: string) {
   const [first = '', second] = name.trim().split(/\s+/)
   return second && titles.has(first.toLowerCase()) ? `${first} ${second}` : first
 }
-
-export const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
 
 /** Busca por nome, cidade ou número, sem ligar para acento nem maiúscula. */
 export function searchPeople<T extends Pick<PersonListItem, 'name' | 'city' | 'phone'>>(people: T[], query: string): T[] {
@@ -86,7 +85,7 @@ export const dueDay = (choice: DueChoice, base: string): string | null =>
 export function dueError(choice: DueChoice, base: string) {
   if (choice.kind !== 'date') return undefined
   if (!choice.day) return 'Escolha o dia no calendário.'
-  return choice.day < base ? `Escolha um dia depois de ${dayWords(base)}.` : undefined
+  return choice.day < base ? `Escolha ${dayWords(base)} ou um dia depois.` : undefined
 }
 export function pastDayError(day: string, base = today()) {
   if (!day) return 'Escolha o dia no calendário.'
@@ -103,6 +102,13 @@ export function balanceWords(cents: number) {
 }
 export const nextDue = (holding: Pick<HoldingLine, 'dueOn'>[]) =>
   holding.reduce<string | null>((min, h) => (h.dueOn && (!min || h.dueOn < min) ? h.dueOn : min), null)
+
+/** O dia combinado, quando é um só para tudo que está com a pessoa. */
+export function agreedDay(p: Pick<PersonDetail, 'deliveries'>) {
+  const days = new Set(p.deliveries.filter((d) => !d.canceled && d.remaining > 0).map((d) => d.dueOn))
+  const [only = null] = days
+  return days.size === 1 ? only : null
+}
 
 export const deliveryCommission = (items: { qty: number; priceCents: number; commissionBp: number }[]) =>
   items.reduce((n, i) => n + commissionOf(i.qty * i.priceCents, i.commissionBp), 0)

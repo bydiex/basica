@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { slowSend } from '../auth/testing'
 import { addUser, testApp } from '../testing'
 
 const withMember = () => {
@@ -52,8 +53,37 @@ describe('pessoas com acesso', () => {
     expect((await api('PATCH', `/team/${userId}`, { role: 'member' })).body.error.code).toBe('self')
     await api('PATCH', `/team/${ana.id}`, { role: 'owner' })
     const both = await Promise.all([api('PATCH', `/team/${ana.id}`, { role: 'member' }), as(ana.cookie)('PATCH', `/team/${userId}`, { active: false })])
-    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
-    expect(both.find((r) => r.status === 409)!.body.error.code).toBe('last_owner')
+    expect(both.map((r) => r.status).sort()).toEqual([200, 403])
     expect(db.prepare(`SELECT COUNT(*) FROM users WHERE role = 'owner' AND active = 1`).pluck().get()).toBe(1)
+  })
+
+  it('perder o acesso ou deixar de ser responsável no meio do envio não grava', async () => {
+    const { app, db, api, ana, userId } = withMember()
+    const invite = (await api('POST', '/team/invites', { name: 'Bia' })).body
+    const count = (table: string) => db.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get()
+    const before = [count('invites'), count('password_links'), count('activity')]
+    for (const [change, status] of [['active = 0', 401], [`role = 'member'`, 403]] as const)
+      for (const [method, path, body] of [
+        ['POST', '/team/invites', { name: 'Caio', role: 'owner' }], ['POST', `/team/${userId}/password-link`, undefined],
+        ['PATCH', `/team/${userId}`, { role: 'member' }], ['DELETE', `/team/invites/${invite.id}`, undefined],
+      ] as const) {
+        db.prepare(`UPDATE users SET active = 1, role = 'owner' WHERE id = ?`).run(ana.id)
+        const res = await slowSend(app, {
+          cookie: ana.cookie, method, path, body, headers: { 'idempotency-key': `${change} ${path}` },
+          meanwhile: () => { db.prepare(`UPDATE users SET ${change} WHERE id = ?`).run(ana.id) },
+        })
+        expect([method, path, res.status]).toEqual([method, path, status])
+      }
+    expect([count('invites'), count('password_links'), count('activity')]).toEqual(before)
+    expect(db.prepare('SELECT role FROM users WHERE id = ?').pluck().get(userId)).toBe('owner')
+    expect(db.prepare('SELECT revoked_at FROM invites WHERE id = ?').pluck().get(invite.id)).toBeNull()
+  })
+
+  it('desligar derruba o pedido do aplicativo já liberado, e religar não traz de volta', async () => {
+    const { api, ana, db } = withMember()
+    db.prepare(`INSERT INTO desktop_logins (ticket_hash, challenge, code, user_id, created_at, expires_at) VALUES ('t', 'c', '1234', ?, '2026-01-01', '2999-01-01')`).run(ana.id)
+    await api('PATCH', `/team/${ana.id}`, { active: false })
+    await api('PATCH', `/team/${ana.id}`, { active: true })
+    expect(db.prepare('SELECT COUNT(*) FROM desktop_logins').pluck().get()).toBe(0)
   })
 })

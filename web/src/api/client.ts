@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { QueryClient, useMutation, useQuery, type UseQueryOptions } from '@tanstack/react-query'
 import type { ApiErrorBody } from '@shared/types'
 
@@ -50,16 +51,19 @@ export function useApi<T>(path: string | null, options: Partial<UseQueryOptions<
  * Grava na API e depois atualiza tudo que está na tela.
  *   const save = useSave<Product, In<typeof createProductInput>>('POST', '/products')
  *   await save.mutateAsync(dados)
- * Repetir a mesma gravação depois de falha de rede não duplica: a chave só muda quando dá certo ou os dados mudam.
+ * Repetir a mesma gravação depois de falha de rede não duplica: a chave só muda quando dá certo, os dados mudam,
+ * a tela é aberta de novo ou passam 10 minutos. Assim uma segunda venda igual, feita depois, é gravada.
  */
 export function useSave<T, V = void>(method: 'POST' | 'PATCH' | 'DELETE', path: string | ((v: V) => string), toBody: (v: V) => unknown = (v) => v) {
+  const [pendingKeys] = useState(() => new Map<string, { key: string; until: number }>())
   return useMutation<T, ApiFailure, V>({
     mutationFn: async (v) => {
       const url = typeof path === 'function' ? path(v) : path
       const payload = toBody(v)
       const fingerprint = `${method} ${url} ${JSON.stringify(payload) ?? ''}`
-      const key = pendingKeys.get(fingerprint) ?? crypto.randomUUID()
-      pendingKeys.set(fingerprint, key)
+      const pending = pendingKeys.get(fingerprint)
+      const key = pending && pending.until > Date.now() ? pending.key : crypto.randomUUID()
+      pendingKeys.set(fingerprint, { key, until: Date.now() + 10 * 60_000 })
       try {
         const result = await request<T>(method, url, payload, { 'idempotency-key': key })
         pendingKeys.delete(fingerprint)
@@ -72,4 +76,3 @@ export function useSave<T, V = void>(method: 'POST' | 'PATCH' | 'DELETE', path: 
     onSuccess: () => queryClient.invalidateQueries(),
   })
 }
-const pendingKeys = new Map<string, string>()

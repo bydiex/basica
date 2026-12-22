@@ -22,8 +22,14 @@ CREATE TABLE invites (
   created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
   used_at TEXT, used_by INTEGER REFERENCES users(id), revoked_at TEXT
 ) STRICT;
+-- Quem esqueceu a senha recebe um link de alguém responsável. Um por pessoa; usar apaga.
+CREATE TABLE password_links (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE,
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, expires_at TEXT NOT NULL
+) STRICT;
 CREATE TABLE desktop_logins (
   id INTEGER PRIMARY KEY, ticket_hash TEXT NOT NULL UNIQUE, challenge TEXT NOT NULL, code TEXT NOT NULL,
+  ip TEXT NOT NULL DEFAULT '', wrong_codes INTEGER NOT NULL DEFAULT 0,
   user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, approved_at TEXT, claimed_at TEXT,
   created_at TEXT NOT NULL, expires_at TEXT NOT NULL
 ) STRICT;
@@ -125,7 +131,8 @@ CREATE TABLE activity (
 ) STRICT;
 -- Clique duplo não grava duas vezes: a segunda chamada recebe a resposta da primeira.
 CREATE TABLE request_keys (
-  key TEXT PRIMARY KEY, user_id INTEGER NOT NULL, route TEXT NOT NULL, response TEXT NOT NULL, created_at TEXT NOT NULL
+  key TEXT PRIMARY KEY, user_id INTEGER NOT NULL, route TEXT NOT NULL,
+  body_hash TEXT NOT NULL DEFAULT '', response TEXT NOT NULL, created_at TEXT NOT NULL
 ) STRICT;
 `,
   },
